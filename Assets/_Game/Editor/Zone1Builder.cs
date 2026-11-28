@@ -2276,6 +2276,7 @@ namespace FalseParadise.EditorTools
                 lieGo.transform.localRotation = Quaternion.identity;
                 lieGo.transform.localScale = Vector3.one * GoblinModelScale;
                 foreach (var c in lieGo.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                ApplyGoblinMaterials(lieGo);
             }
             else lieGo = MeshObject("Illusion", go.transform, lie, lieMats, false);
             var trueGo = MeshObject("Truth", go.transform, truth, trueMats, false);
@@ -2284,8 +2285,53 @@ namespace FalseParadise.EditorTools
             SetRef(iv, "truthModel", trueGo);
 
             // Красные глаза светятся в темноте
-            var eyes = PointLight(lieGo.transform, "EyeGlow", go.transform.position + go.transform.forward * (lieModel != null ? 0.35f : 0.5f) + Vector3.up * (lieModel != null ? 1.3f : 1.1f), new Color(1f, 0.08f, 0.04f), 1.6f, 0.5f);
+            var eyes = PointLight(lieGo.transform, "EyeGlow", go.transform.position + go.transform.forward * (lieModel != null ? 0.55f : 0.5f) + Vector3.up * (lieModel != null ? 1.3f : 1.1f), new Color(1f, 0.08f, 0.04f), lieModel != null ? 0.9f : 1.6f, lieModel != null ? 0.35f : 0.5f);
             eyes.shadows = LightShadows.None;
+        }
+
+        /// <summary>
+        /// Материалы модели Goblin_Evil: кожа URP Lit с текстурами Rodin (цвет, нормали, металл/гладкость),
+        /// кинжалы — кожа рукояти и тёмное железо. Материалы-ассеты лежат рядом с FBX.
+        /// </summary>
+        static void ApplyGoblinMaterials(GameObject model)
+        {
+            const string dir = "Assets/_Game/Art/Characters/Goblin/";
+            var skin = GoblinMat(dir + "M_Goblin_Skin.mat", Color.white, 1f, 0f);
+            var baseMap = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "T_Goblin_BaseColor.png");
+            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "T_Goblin_Normal.png");
+            var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(dir + "T_Goblin_MetallicSmoothness.png");
+            if (baseMap != null) { skin.SetTexture("_BaseMap", baseMap); skin.mainTexture = baseMap; }
+            if (normal != null) { skin.SetTexture("_BumpMap", normal); skin.SetFloat("_BumpScale", 1f); skin.EnableKeyword("_NORMALMAP"); }
+            if (mask != null) { skin.SetTexture("_MetallicGlossMap", mask); skin.EnableKeyword("_METALLICSPECGLOSSMAP"); }
+            if (baseMap == null) Debug.LogWarning("[Zone1] Нет текстур гоблина в " + dir);
+            EditorUtility.SetDirty(skin);
+
+            var leather = GoblinMat(dir + "M_Goblin_DaggerGrip.mat", new Color(0.22f, 0.14f, 0.09f), 0.2f, 0f);
+            var blade = GoblinMat(dir + "M_Goblin_DaggerBlade.mat", new Color(0.32f, 0.31f, 0.30f), 0.55f, 0.85f);
+
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                bool dagger = r.name.StartsWith("Dagger");
+                for (int i = 0; i < mats.Length; i++)
+                    mats[i] = dagger ? (i == 0 ? leather : blade) : skin;
+                r.sharedMaterials = mats;
+            }
+        }
+
+        static Material GoblinMat(string path, Color c, float smooth, float metallic)
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(m, path);
+            }
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", smooth);
+            m.SetFloat("_Metallic", metallic);
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         /// <summary>Гоблин ~1.5 м, вперёд по +z. Иллюзия: тёмная тварь с шипами и красными глазами. Правда: подросток в рубахе.</summary>
