@@ -18,6 +18,7 @@ namespace FalseParadise.EditorTools
         const string SceneDir = "Assets/_Game/Scenes";
         const string ScenePath = SceneDir + "/Sandbox_Nariman.unity";
         const string MatDir = "Assets/_Game/Art/Sandbox";
+        const string GoblinModelPath = "Assets/_Game/Art/Characters/Goblin/Goblin_Evil.fbx";
 
         [MenuItem("False Paradise/Build Sandbox Scene")]
         public static void Build()
@@ -180,8 +181,10 @@ namespace FalseParadise.EditorTools
             BuildAtmosphere(cam, walls, ironMat, woodMat, wallShortMat, torchMat, emberMat, sparkMat, dustMat);
 
             // Враги (не трогаем их дизайн и логику!)
-            Enemy("Goblin_01", "goblin_01", new Vector3(-4f, 0f, 2f), 1f, 100f, illusionMat, truthMat, faceMat);
-            Enemy("Goblin_02", "goblin_02", new Vector3(4f, 0f, 4f), 1f, 100f, illusionMat, truthMat, faceMat);
+            var goblinModel = AssetDatabase.LoadAssetAtPath<GameObject>(GoblinModelPath);
+            if (goblinModel == null) Debug.LogWarning($"[False Paradise] Нет модели гоблина {GoblinModelPath}, ставлю капсулу.");
+            Enemy("Goblin_01", "goblin_01", new Vector3(-4f, 0f, 2f), 1f, 100f, illusionMat, truthMat, faceMat, goblinModel);
+            Enemy("Goblin_02", "goblin_02", new Vector3(4f, 0f, 4f), 1f, 100f, illusionMat, truthMat, faceMat, goblinModel);
             Enemy("OgreChief", MercyCounter.OgreChiefId, new Vector3(0f, 0.25f, 13f), 1.6f, 200f, illusionMat, truthMat, faceMat);
 
             // Предметы
@@ -383,7 +386,7 @@ namespace FalseParadise.EditorTools
         }
 
         static void Enemy(string name, string id, Vector3 pos, float scale, float hp,
-            Material illusionMat, Material truthMat, Material faceMat)
+            Material illusionMat, Material truthMat, Material faceMat, GameObject illusionPrefab = null)
         {
             var root = new GameObject(name);
             root.transform.position = pos;
@@ -402,12 +405,25 @@ namespace FalseParadise.EditorTools
             root.AddComponent<HitFlash>();
             var illusion = root.AddComponent<IllusionVisual>();
 
-            var illusionModel = Model(root.transform, "Illusion", illusionMat, faceMat);
+            var illusionModel = illusionPrefab != null
+                ? PrefabModel(root.transform, "Illusion", illusionPrefab)
+                : Model(root.transform, "Illusion", illusionMat, faceMat);
             var truthModel = Model(root.transform, "Truth", truthMat, faceMat);
             truthModel.SetActive(false);
 
             SetRef(illusion, "illusionModel", illusionModel);
             SetRef(illusion, "truthModel", truthModel);
+        }
+
+        /// <summary>Готовая модель (FBX) вместо капсулы: ноги на земле, лицом по +Z корня.</summary>
+        static GameObject PrefabModel(Transform parent, string name, GameObject prefab)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            go.name = name;
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            return go;
         }
 
         static GameObject Model(Transform parent, string name, Material body, Material face)
