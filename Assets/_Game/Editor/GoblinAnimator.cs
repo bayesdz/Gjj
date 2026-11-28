@@ -1,0 +1,93 @@
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+namespace FalseParadise.EditorTools
+{
+    /// <summary>
+    /// Animator Controller злого гоблина (клипы из Goblin_Evil.fbx) под параметры EnemyController:
+    /// float Speed, trigger Attack, trigger Hit, bool Kneeling, bool Dead, bool Spared.
+    /// Пересоздаётся при каждом вызове, чтобы контроллер всегда совпадал с кодом.
+    /// </summary>
+    public static class GoblinAnimator
+    {
+        public const string ModelPath = "Assets/_Game/Art/Characters/Goblin/Goblin_Evil.fbx";
+        const string ControllerPath = "Assets/_Game/Art/Characters/Goblin/Goblin.controller";
+        const float RunSpeed = 2.8f; // EnemyController.moveSpeed
+
+        [MenuItem("False Paradise/Rebuild Goblin Animator")]
+        static void Menu() => Build();
+
+        public static AnimatorController Build()
+        {
+            var clips = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<AnimationClip>()
+                .Where(c => !c.name.StartsWith("__preview__")).ToDictionary(c => c.name);
+            AnimationClip Clip(string n)
+            {
+                if (!clips.TryGetValue(n, out var c)) Debug.LogWarning($"[Goblin] Нет клипа {n} в {ModelPath}");
+                return c;
+            }
+
+            AssetDatabase.DeleteAsset(ControllerPath);
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+            ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            ctrl.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+            ctrl.AddParameter("Hit", AnimatorControllerParameterType.Trigger);
+            ctrl.AddParameter("Kneeling", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("Dead", AnimatorControllerParameterType.Bool);
+            ctrl.AddParameter("Spared", AnimatorControllerParameterType.Bool);
+
+            var sm = ctrl.layers[0].stateMachine;
+
+            var loco = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
+            tree.blendParameter = "Speed";
+            tree.useAutomaticThresholds = false;
+            tree.AddChild(Clip("Idle"), 0f);
+            tree.AddChild(Clip("Run"), RunSpeed);
+            sm.defaultState = loco;
+
+            var attack = sm.AddState("Attack"); attack.motion = Clip("Attack");
+            var hit = sm.AddState("Hit"); hit.motion = Clip("Hit");
+            var kneel = sm.AddState("Kneel"); kneel.motion = Clip("Kneel");
+            var spared = sm.AddState("Spared"); spared.motion = Clip("Spared");
+            var death = sm.AddState("Death"); death.motion = Clip("Death");
+
+            // Любое состояние → смерть / пощада / колени (в этом порядке приоритета)
+            AnyTo(sm, death, 0.15f, ("Dead", AnimatorConditionMode.If));
+            AnyTo(sm, spared, 0.5f, ("Spared", AnimatorConditionMode.If), ("Dead", AnimatorConditionMode.IfNot));
+            AnyTo(sm, kneel, 0.4f, ("Kneeling", AnimatorConditionMode.If), ("Dead", AnimatorConditionMode.IfNot), ("Spared", AnimatorConditionMode.IfNot));
+
+            To(loco, attack, 0.1f, null, ("Attack", AnimatorConditionMode.If));
+            To(attack, loco, 0.15f, 0.85f);
+            To(loco, hit, 0.05f, null, ("Hit", AnimatorConditionMode.If));
+            To(attack, hit, 0.05f, null, ("Hit", AnimatorConditionMode.If));
+            To(hit, loco, 0.15f, 0.8f);
+
+            EditorUtility.SetDirty(ctrl);
+            AssetDatabase.SaveAssets();
+            return ctrl;
+        }
+
+        public static Avatar LoadAvatar() =>
+            AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().FirstOrDefault();
+
+        static void AnyTo(AnimatorStateMachine sm, AnimatorState dst, float dur, params (string p, AnimatorConditionMode m)[] conds)
+        {
+            var t = sm.AddAnyStateTransition(dst);
+            t.canTransitionToSelf = false;
+            t.duration = dur;
+            t.hasExitTime = false;
+            foreach (var c in conds) t.AddCondition(c.m, 0f, c.p);
+        }
+
+        static void To(AnimatorState src, AnimatorState dst, float dur, float? exitTime, params (string p, AnimatorConditionMode m)[] conds)
+        {
+            var t = src.AddTransition(dst);
+            t.duration = dur;
+            t.hasExitTime = exitTime.HasValue;
+            if (exitTime.HasValue) t.exitTime = exitTime.Value;
+            foreach (var c in conds) t.AddCondition(c.m, 0f, c.p);
+        }
+    }
+}

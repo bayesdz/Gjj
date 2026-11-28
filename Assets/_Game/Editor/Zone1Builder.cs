@@ -29,6 +29,7 @@ namespace FalseParadise.EditorTools
         const string MeshPath = ArtDir + "/Zone1_Meshes.asset";
         const string PostPath = ArtDir + "/Zone1_Post.asset";
         const string GoblinModelPath = "Assets/_Game/Art/Characters/Goblin/Goblin_Evil.fbx";
+        static RuntimeAnimatorController goblinController;
         const float GoblinModelScale = 1.15f; // FBX 1.3 м → ~1.5 м, как прежний гоблин
         const int Seed = 1337;
 
@@ -2239,6 +2240,7 @@ namespace FalseParadise.EditorTools
             var trueMats = new[] { mGobSkinTrue, mGobEyesTrue, mTunic, mIron };
             var lieModel = AssetDatabase.LoadAssetAtPath<GameObject>(GoblinModelPath);
             if (lieModel == null) Debug.LogWarning($"[Zone1] Нет модели гоблина {GoblinModelPath}, ставлю процедурную.");
+            goblinController = lieModel != null ? GoblinAnimator.Build() : null;
 
             Goblin(root, "Goblin_01", "goblin_01", Goblin1Pos, Entrance.c, "z1.goblin_first_seen", lie, lieMats, truth, trueMats, lieModel);
             Goblin(root, "Goblin_02", "goblin_02", Goblin2Pos, FirstFight.c, "", lie, lieMats, truth, trueMats, lieModel);
@@ -2277,6 +2279,12 @@ namespace FalseParadise.EditorTools
                 lieGo.transform.localScale = Vector3.one * GoblinModelScale;
                 foreach (var c in lieGo.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
                 ApplyGoblinMaterials(lieGo);
+                var anim = lieGo.GetComponent<Animator>();
+                if (anim == null) anim = lieGo.AddComponent<Animator>();
+                anim.avatar = GoblinAnimator.LoadAvatar();
+                anim.runtimeAnimatorController = goblinController;
+                anim.applyRootMotion = false;
+                anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             }
             else lieGo = MeshObject("Illusion", go.transform, lie, lieMats, false);
             var trueGo = MeshObject("Truth", go.transform, truth, trueMats, false);
