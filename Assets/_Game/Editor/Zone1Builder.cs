@@ -28,6 +28,8 @@ namespace FalseParadise.EditorTools
         const string MatDir = ArtDir + "/Materials";
         const string MeshPath = ArtDir + "/Zone1_Meshes.asset";
         const string PostPath = ArtDir + "/Zone1_Post.asset";
+        const string GoblinModelPath = "Assets/_Game/Art/Characters/Goblin/Goblin_Evil.fbx";
+        const float GoblinModelScale = 1.15f; // FBX 1.3 м → ~1.5 м, как прежний гоблин
         const int Seed = 1337;
 
         // ---------------------------------------------------------------- планировка
@@ -2235,14 +2237,16 @@ namespace FalseParadise.EditorTools
             var truth = Register(GoblinMesh(true));
             var lieMats = new[] { mGobSkin, mGobEyes, mBone, mIron };
             var trueMats = new[] { mGobSkinTrue, mGobEyesTrue, mTunic, mIron };
+            var lieModel = AssetDatabase.LoadAssetAtPath<GameObject>(GoblinModelPath);
+            if (lieModel == null) Debug.LogWarning($"[Zone1] Нет модели гоблина {GoblinModelPath}, ставлю процедурную.");
 
-            Goblin(root, "Goblin_01", "goblin_01", Goblin1Pos, Entrance.c, "z1.goblin_first_seen", lie, lieMats, truth, trueMats);
-            Goblin(root, "Goblin_02", "goblin_02", Goblin2Pos, FirstFight.c, "", lie, lieMats, truth, trueMats);
-            Goblin(root, "Goblin_03", "goblin_03", Goblin3Pos, BridgeHall.c, "", lie, lieMats, truth, trueMats);
+            Goblin(root, "Goblin_01", "goblin_01", Goblin1Pos, Entrance.c, "z1.goblin_first_seen", lie, lieMats, truth, trueMats, lieModel);
+            Goblin(root, "Goblin_02", "goblin_02", Goblin2Pos, FirstFight.c, "", lie, lieMats, truth, trueMats, lieModel);
+            Goblin(root, "Goblin_03", "goblin_03", Goblin3Pos, BridgeHall.c, "", lie, lieMats, truth, trueMats, lieModel);
         }
 
         static void Goblin(Transform parent, string name, string id, Vector2 pos, Vector2 lookAt, string seenKey,
-            Mesh lie, Material[] lieMats, Mesh truth, Material[] trueMats)
+            Mesh lie, Material[] lieMats, Mesh truth, Material[] trueMats, GameObject lieModel = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -2262,14 +2266,25 @@ namespace FalseParadise.EditorTools
             go.AddComponent<HitFlash>();
             var iv = go.AddComponent<IllusionVisual>();
 
-            var lieGo = MeshObject("Illusion", go.transform, lie, lieMats, false);
+            GameObject lieGo;
+            if (lieModel != null)
+            {
+                // Модель Hyper3D Rodin (Assets/_Game/Art/Characters/Goblin), смотрит по +z корня
+                lieGo = (GameObject)PrefabUtility.InstantiatePrefab(lieModel, go.transform);
+                lieGo.name = "Illusion";
+                lieGo.transform.localPosition = Vector3.zero;
+                lieGo.transform.localRotation = Quaternion.identity;
+                lieGo.transform.localScale = Vector3.one * GoblinModelScale;
+                foreach (var c in lieGo.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            }
+            else lieGo = MeshObject("Illusion", go.transform, lie, lieMats, false);
             var trueGo = MeshObject("Truth", go.transform, truth, trueMats, false);
             trueGo.SetActive(false);
             SetRef(iv, "illusionModel", lieGo);
             SetRef(iv, "truthModel", trueGo);
 
             // Красные глаза светятся в темноте
-            var eyes = PointLight(lieGo.transform, "EyeGlow", go.transform.position + go.transform.forward * 0.5f + Vector3.up * 1.1f, new Color(1f, 0.08f, 0.04f), 1.6f, 0.5f);
+            var eyes = PointLight(lieGo.transform, "EyeGlow", go.transform.position + go.transform.forward * (lieModel != null ? 0.35f : 0.5f) + Vector3.up * (lieModel != null ? 1.3f : 1.1f), new Color(1f, 0.08f, 0.04f), 1.6f, 0.5f);
             eyes.shadows = LightShadows.None;
         }
 
