@@ -54,3 +54,7 @@ Thumbs.db
 
 # Batch screenshots (Zone1Shots)
 /[Ss]creenshots/
+
+# Blender backups and raw generator downloads
+*.blend1
+Art/Goblin/Rodin/
