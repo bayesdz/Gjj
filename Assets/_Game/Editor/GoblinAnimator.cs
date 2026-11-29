@@ -55,6 +55,7 @@ namespace FalseParadise.EditorTools
                 mi.humanDescription = hd;
                 mi.SaveAndReimport();
             }
+            ApplyMuscleLimits(mi);
 
             var current = mi.clipAnimations.Select(c => c.name).OrderBy(n => n);
             if (current.SequenceEqual(ClipNames.OrderBy(n => n))) return;
@@ -69,6 +70,58 @@ namespace FalseParadise.EditorTools
                 return;
             }
             mi.clipAnimations = clips;
+            mi.SaveAndReimport();
+        }
+
+        // Доля стандартного диапазона мышц Humanoid. Клипы Mixamo (особенно Stabbing и Hit) сильно
+        // крутят и опускают голову (Head Turn до 2.0, Neck Nod −0.8–1.0) и поднимают плечи: у гоблина
+        // с вынесенной вперёд головой она уходит в тело. Узкий диапазон смягчает эти движения.
+        static readonly (string bone, float scale)[] MuscleScale =
+        {
+            ("Neck", 0.3f), ("Head", 0.3f),
+            ("LeftShoulder", 0.5f), ("RightShoulder", 0.5f),
+            ("Chest", 0.75f),
+        };
+
+        static void ApplyMuscleLimits(ModelImporter mi)
+        {
+            var hd = mi.humanDescription;
+            if (hd.human == null || hd.human.Length == 0) return;
+            var human = hd.human;
+            bool changed = false;
+            for (int i = 0; i < human.Length; i++)
+            {
+                int k = System.Array.FindIndex(MuscleScale, m => m.bone == human[i].humanName);
+                if (k < 0) continue;
+                int bi = System.Array.IndexOf(HumanTrait.BoneName, human[i].humanName);
+                if (bi < 0) continue;
+                float s = MuscleScale[k].scale;
+                Vector3 min = Vector3.zero, max = Vector3.zero;
+                for (int d = 0; d < 3; d++)
+                {
+                    int m = HumanTrait.MuscleFromBone(bi, d);
+                    if (m < 0) continue;
+                    min[d] = HumanTrait.GetMuscleDefaultMin(m) * s;
+                    max[d] = HumanTrait.GetMuscleDefaultMax(m) * s;
+                }
+                var lim = human[i].limit;
+                if (!lim.useDefaultValues && (lim.min - min).sqrMagnitude < 0.01f && (lim.max - max).sqrMagnitude < 0.01f) continue;
+                float axisLen = lim.axisLength;
+                if (axisLen <= 0f)
+                {
+                    // Длина кости = расстояние до ребёнка в опорной позе
+                    var boneName = human[i].boneName;
+                    int si = System.Array.FindIndex(hd.skeleton, b => b.name == boneName);
+                    for (int j = si + 1; si >= 0 && j < hd.skeleton.Length && axisLen <= 0f; j++)
+                        axisLen = hd.skeleton[j].position.magnitude;
+                    if (axisLen <= 0f) axisLen = 0.1f;
+                }
+                human[i].limit = new HumanLimit { useDefaultValues = false, min = min, max = max, center = Vector3.zero, axisLength = axisLen };
+                changed = true;
+            }
+            if (!changed) return;
+            hd.human = human;
+            mi.humanDescription = hd;
             mi.SaveAndReimport();
         }
 
