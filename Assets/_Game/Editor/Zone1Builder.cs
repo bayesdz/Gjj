@@ -2285,6 +2285,7 @@ namespace FalseParadise.EditorTools
                 anim.runtimeAnimatorController = goblinController;
                 anim.applyRootMotion = false;
                 anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+                if (goblinController != null) lieGo.AddComponent<LookAtPlayer>(); // смотрит на героя, а не в пол
             }
             else lieGo = MeshObject("Illusion", go.transform, lie, lieMats, false);
             var trueGo = MeshObject("Truth", go.transform, truth, trueMats, false);

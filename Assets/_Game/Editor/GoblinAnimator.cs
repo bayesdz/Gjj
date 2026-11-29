@@ -32,10 +32,32 @@ namespace FalseParadise.EditorTools
 
         static string ClipPath(string clip) => MixamoFolder + "Goblin_" + clip + ".fbx";
 
+        /// <summary>
+        /// Если FBX заменили (тот же путь, другой файл), в .meta остаётся описание аватара от старого скелета:
+        /// при замене клипов Y Bot → гоблин тело уходило по колено в пол, голова гнулась в грудь.
+        /// Храним хэш файла в userData; при расхождении сбрасываем аватар и клипы — Unity строит их заново.
+        /// </summary>
+        static void ResetIfFileChanged(ModelImporter mi, string path)
+        {
+            string hash = Hash128.Compute(System.IO.File.ReadAllBytes(path)).ToString();
+            if (mi.userData == hash) return;
+            var hd = mi.humanDescription;
+            hd.human = new HumanBone[0];
+            hd.skeleton = new SkeletonBone[0];
+            mi.humanDescription = hd;
+            mi.autoGenerateAvatarMappingIfUnspecified = true;
+            mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            mi.clipAnimations = new ModelImporterClipAnimation[0];
+            mi.userData = hash;
+            mi.SaveAndReimport();
+            Debug.Log($"[Goblin] {path}: файл изменился, аватар и клипы пересозданы");
+        }
+
         static void EnsureModelImport()
         {
             var mi = AssetImporter.GetAtPath(ModelPath) as ModelImporter;
             if (mi == null) return;
+            ResetIfFileChanged(mi, ModelPath);
             bool dirty = false;
             if (mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; dirty = true; }
             if (mi.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel) { mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; dirty = true; }
@@ -49,6 +71,7 @@ namespace FalseParadise.EditorTools
         {
             var mi = AssetImporter.GetAtPath(ClipPath(clip)) as ModelImporter;
             if (mi == null) return;
+            ResetIfFileChanged(mi, ClipPath(clip));
             bool loop = LoopClips.Contains(clip);
             bool dirty = false;
             if (mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; dirty = true; }
@@ -103,6 +126,8 @@ namespace FalseParadise.EditorTools
             ctrl.AddParameter("Spared", AnimatorControllerParameterType.Bool);
             ctrl.AddParameter("AttackVariant", AnimatorControllerParameterType.Float);
 
+            // IK Pass на базовом слое — для LookAtPlayer (голова смотрит на героя)
+            var baseLayers = ctrl.layers; baseLayers[0].iKPass = true; ctrl.layers = baseLayers;
             var sm = ctrl.layers[0].stateMachine;
 
             var loco = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
