@@ -673,7 +673,7 @@ namespace FalseParadise.EditorTools
             }
             foreach (var kv in chunks)
             {
-                var go = Z.MeshObject($"Vault_{kv.Key.x}_{kv.Key.y}", root, Register(kv.Value.ToMesh($"Z2_Vault_{kv.Key.x}_{kv.Key.y}")), mats, false);
+                var go = Z.MeshObject($"Vault_{kv.Key.x}_{kv.Key.y}", root, Register(kv.Value.ToMesh($"Z2_Vault_{kv.Key.x}_{kv.Key.y}")), mats, true); // коллайдер: не вылезти над сводом
                 go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
                 GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
             }

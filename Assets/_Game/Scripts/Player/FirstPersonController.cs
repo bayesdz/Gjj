@@ -18,6 +18,8 @@ namespace FalseParadise
         [Tooltip("Градусов на пиксель движения мыши")]
         [SerializeField] float mouseSensitivity = 0.12f;
         [SerializeField] float maxPitch = 85f;
+        [Tooltip("С поверхностей круче slopeLimit контроллера игрок соскальзывает и не может прыгать")]
+        [SerializeField] float steepSlideSpeed = 7f;
 
         /// <summary>Блокирует движение и обзор (осмотр предмета, диалог, катсцена).</summary>
         public bool InputLocked { get; set; }
@@ -28,6 +30,9 @@ namespace FalseParadise
         CharacterController cc;
         float pitch;
         float verticalVelocity;
+        Vector3 groundNormal = Vector3.up;
+        bool onSteep;
+        bool hadGroundHit;
 
         void Awake()
         {
@@ -81,12 +86,33 @@ namespace FalseParadise
             float speed = canControl && kb.leftShiftKey.isPressed ? sprintSpeed : walkSpeed;
             Vector3 horizontal = (transform.right * move.x + transform.forward * move.y) * speed;
 
+            // Крутой склон (камни, стены пещеры): нельзя идти вверх и прыгать, тело соскальзывает вниз.
+            onSteep = cc.isGrounded && Vector3.Angle(groundNormal, Vector3.up) > cc.slopeLimit;
+            if (onSteep)
+            {
+                Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, groundNormal).normalized;
+                Vector3 uphillFlat = -new Vector3(downhill.x, 0f, downhill.z).normalized;
+                float up = Vector3.Dot(horizontal, uphillFlat);
+                if (up > 0f) horizontal -= uphillFlat * up;
+                horizontal += downhill * steepSlideSpeed;
+            }
+
             if (cc.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
-            if (canControl && cc.isGrounded && kb.spaceKey.wasPressedThisFrame)
+            if (canControl && cc.isGrounded && !onSteep && kb.spaceKey.wasPressedThisFrame)
                 verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
             verticalVelocity += gravity * Time.deltaTime;
 
+            hadGroundHit = false;
             cc.Move((horizontal + Vector3.up * verticalVelocity) * Time.deltaTime);
+            if (!hadGroundHit) groundNormal = Vector3.up;
+        }
+
+        void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            // Опора под ногами: контакт в нижней полусфере капсулы. Берём самый пологий за кадр.
+            if (hit.point.y > transform.position.y + cc.center.y - cc.height * 0.5f + cc.radius) return;
+            if (!hadGroundHit || hit.normal.y > groundNormal.y) groundNormal = hit.normal;
+            hadGroundHit = true;
         }
     }
 }

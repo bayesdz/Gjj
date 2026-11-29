@@ -686,7 +686,7 @@ namespace FalseParadise.EditorTools
             foreach (var kv in chunks)
             {
                 var mesh = Register(kv.Value.ToMesh($"Z1_Ceiling_{kv.Key.x}_{kv.Key.y}"));
-                var go = MeshObject($"Ceiling_{kv.Key.x}_{kv.Key.y}", root, mesh, mats, false);
+                var go = MeshObject($"Ceiling_{kv.Key.x}_{kv.Key.y}", root, mesh, mats, true); // коллайдер: не вылезти над потолком
                 GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
             }
         }

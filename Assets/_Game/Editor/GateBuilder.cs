@@ -643,7 +643,7 @@ namespace FalseParadise.EditorTools
             foreach (var kv in chunks)
             {
                 var mesh = Register(kv.Value.ToMesh($"G_Ceiling_{kv.Key.x}_{kv.Key.y}"));
-                var go = Z.MeshObject($"Ceiling_{kv.Key.x}_{kv.Key.y}", root, mesh, mats, false);
+                var go = Z.MeshObject($"Ceiling_{kv.Key.x}_{kv.Key.y}", root, mesh, mats, true); // коллайдер: не вылезти над потолком
                 // Луна светит сверху на тыльную сторону свода: тень должна считаться с обеих сторон
                 go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.TwoSided;
                 GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
