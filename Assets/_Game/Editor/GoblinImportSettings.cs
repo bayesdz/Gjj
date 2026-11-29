@@ -2,7 +2,7 @@ using UnityEditor;
 using UnityEngine;
 
 // Import settings for the evil goblin model (Assets/_Game/Art/Characters/Goblin):
-// Humanoid rig and texture types. Clip settings live in GoblinAnimator (saved to .meta).
+// Humanoid rig and texture types. Clip settings live in GoblinAnimator.EnsureImportSettings (saved to .meta).
 public class GoblinImportSettings : AssetPostprocessor
 {
     const string Folder = "Assets/_Game/Art/Characters/Goblin/";
@@ -13,12 +13,12 @@ public class GoblinImportSettings : AssetPostprocessor
         var mi = (ModelImporter)assetImporter;
         mi.animationType = ModelImporterAnimationType.Human;
         mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-        // Клипы Mixamo (Goblin/Mixamo) — только скелет и анимация; модель — без анимаций.
-        // Материалы модели назначает Zone1Builder.ApplyGoblinMaterials.
-        mi.importAnimation = assetPath.Contains("/Mixamo/");
+        mi.importAnimation = true;
         mi.importCameras = false;
         mi.importLights = false;
-        mi.materialImportMode = ModelImporterMaterialImportMode.None;
+        // Mixamo-клипы (Goblin/Mixamo) скачаны без скина: только скелет и анимация
+        if (assetPath.Contains("/Mixamo/"))
+            mi.materialImportMode = ModelImporterMaterialImportMode.None;
     }
 
     void OnPreprocessTexture()
