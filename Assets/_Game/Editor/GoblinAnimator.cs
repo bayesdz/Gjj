@@ -43,6 +43,19 @@ namespace FalseParadise.EditorTools
             if (!mi.importAnimation) { mi.importAnimation = true; dirty = true; }
             if (dirty) mi.SaveAndReimport();
 
+            // Автоматическая разметка не находит кость Chest: без неё грудной отдел Mixamo-клипов
+            // уходит в шею и голову (голова «смотрит в пол» и проходит сквозь тело).
+            var hd = mi.humanDescription;
+            if (hd.human != null && hd.human.Length > 0 && !hd.human.Any(h => h.humanName == "Chest"))
+            {
+                hd.human = hd.human.Append(new HumanBone
+                {
+                    humanName = "Chest", boneName = "Chest", limit = new HumanLimit { useDefaultValues = true }
+                }).ToArray();
+                mi.humanDescription = hd;
+                mi.SaveAndReimport();
+            }
+
             var current = mi.clipAnimations.Select(c => c.name).OrderBy(n => n);
             if (current.SequenceEqual(ClipNames.OrderBy(n => n))) return;
 
