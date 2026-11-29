@@ -9,128 +9,47 @@ namespace FalseParadise.EditorTools
     /// <summary>
     /// Animator Controller злого гоблина под параметры EnemyController:
     /// float Speed, trigger Attack, trigger Hit, bool Kneeling, bool Dead, bool Spared.
-    /// Клипы берутся из Mixamo (Goblin/Mixamo/Goblin_*.fbx) и через Humanoid переносятся на модель;
-    /// если файла нет, используется клип из Goblin_Evil.fbx.
+    /// Модель (Goblin_Mixamo.fbx) зариггена авторигером Mixamo на самой сетке гоблина,
+    /// клипы (Goblin/Mixamo/Goblin_*.fbx) скачаны на том же скелете. Челюсть перепривязана к голове
+    /// в Art/Goblin/Goblin_Mixamo.blend. Второй слой сжимает пальцы в кулак вокруг кинжалов.
     /// Пересоздаётся при каждом вызове, чтобы контроллер всегда совпадал с кодом.
     /// </summary>
     public static class GoblinAnimator
     {
-        public const string ModelPath = "Assets/_Game/Art/Characters/Goblin/Goblin_Evil.fbx";
+        public const string ModelPath = "Assets/_Game/Art/Characters/Goblin/Goblin_Mixamo.fbx";
         const string MixamoFolder = "Assets/_Game/Art/Characters/Goblin/Mixamo/";
-        const string ControllerPath = "Assets/_Game/Art/Characters/Goblin/Goblin.controller";
+        const string Dir = "Assets/_Game/Art/Characters/Goblin/";
+        const string ControllerPath = Dir + "Goblin.controller";
+        const string FistClipPath = Dir + "Goblin_Fist.anim";
+        const string FistMaskPath = Dir + "Goblin_Fingers.mask";
         const float RunSpeed = 2.8f; // EnemyController.moveSpeed
 
         [MenuItem("False Paradise/Rebuild Goblin Animator")]
         static void Menu() => Build();
 
-        static readonly string[] ClipNames = { "Idle", "Run", "Attack", "Hit", "Kneel", "Spared", "Death" };
-        static readonly string[] MixamoClips = { "Idle", "Run", "Attack1", "Attack2", "Hit", "Kneel", "Spared", "Death" };
-        static readonly string[] LoopClips = { "Idle", "Run", "Kneel", "Spared" };
-        static readonly string[] MixamoLoopClips = { "Idle", "Run", "Kneel" }; // Spared = подъём с колен, держит последний кадр
+        static readonly string[] Clips = { "Idle", "Run", "Attack1", "Attack2", "Hit", "Kneel", "Spared", "Death" };
+        static readonly string[] LoopClips = { "Idle", "Run", "Kneel" }; // Spared = подъём с колен, держит последний кадр
 
-        static string MixamoPath(string clip) => MixamoFolder + "Goblin_" + clip + ".fbx";
+        static string ClipPath(string clip) => MixamoFolder + "Goblin_" + clip + ".fbx";
 
-        /// <summary>
-        /// Настройки анимаций прямо в импортере FBX (сохраняются в .meta): Humanoid, клипы по именам
-        /// дублей ("Goblin_Evil|Idle" → "Idle"), петли, движение на месте. Переимпорт только при расхождении.
-        /// </summary>
-        public static void EnsureImportSettings()
+        static void EnsureModelImport()
         {
             var mi = AssetImporter.GetAtPath(ModelPath) as ModelImporter;
             if (mi == null) return;
             bool dirty = false;
             if (mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; dirty = true; }
-            if (!mi.importAnimation) { mi.importAnimation = true; dirty = true; }
+            if (mi.avatarSetup != ModelImporterAvatarSetup.CreateFromThisModel) { mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; dirty = true; }
+            if (mi.importAnimation) { mi.importAnimation = false; dirty = true; }
+            if (mi.materialImportMode != ModelImporterMaterialImportMode.None) { mi.materialImportMode = ModelImporterMaterialImportMode.None; dirty = true; }
             if (dirty) mi.SaveAndReimport();
-
-            // Автоматическая разметка не находит кость Chest: без неё грудной отдел Mixamo-клипов
-            // уходит в шею и голову (голова «смотрит в пол» и проходит сквозь тело).
-            var hd = mi.humanDescription;
-            if (hd.human != null && hd.human.Length > 0 && !hd.human.Any(h => h.humanName == "Chest"))
-            {
-                hd.human = hd.human.Append(new HumanBone
-                {
-                    humanName = "Chest", boneName = "Chest", limit = new HumanLimit { useDefaultValues = true }
-                }).ToArray();
-                mi.humanDescription = hd;
-                mi.SaveAndReimport();
-            }
-            ApplyMuscleLimits(mi);
-
-            var current = mi.clipAnimations.Select(c => c.name).OrderBy(n => n);
-            if (current.SequenceEqual(ClipNames.OrderBy(n => n))) return;
-
-            var clips = mi.defaultClipAnimations
-                .Where(c => ClipNames.Contains(Short(c.takeName)))
-                .GroupBy(c => Short(c.takeName)).Select(g => g.First()).ToArray();
-            foreach (var c in clips) InPlace(c, Short(c.takeName), LoopClips.Contains(Short(c.takeName)));
-            if (clips.Length == 0)
-            {
-                Debug.LogWarning("[Goblin] В FBX нет дублей анимаций: " + string.Join(", ", mi.defaultClipAnimations.Select(c => c.takeName)));
-                return;
-            }
-            mi.clipAnimations = clips;
-            mi.SaveAndReimport();
         }
 
-        // Доля стандартного диапазона мышц Humanoid. Клипы Mixamo (особенно Stabbing и Hit) сильно
-        // крутят и опускают голову (Head Turn до 2.0, Neck Nod −0.8–1.0) и поднимают плечи: у гоблина
-        // с вынесенной вперёд головой она уходит в тело. Узкий диапазон смягчает эти движения.
-        static readonly (string bone, float scale)[] MuscleScale =
+        /// <summary>Каждый клип: Humanoid, один клип с именем состояния, петля, корень на месте. Переимпорт только при расхождении.</summary>
+        static void EnsureClipImport(string clip)
         {
-            ("Neck", 0.3f), ("Head", 0.3f),
-            ("LeftShoulder", 0.5f), ("RightShoulder", 0.5f),
-            ("Chest", 0.75f),
-        };
-
-        static void ApplyMuscleLimits(ModelImporter mi)
-        {
-            var hd = mi.humanDescription;
-            if (hd.human == null || hd.human.Length == 0) return;
-            var human = hd.human;
-            bool changed = false;
-            for (int i = 0; i < human.Length; i++)
-            {
-                int k = System.Array.FindIndex(MuscleScale, m => m.bone == human[i].humanName);
-                if (k < 0) continue;
-                int bi = System.Array.IndexOf(HumanTrait.BoneName, human[i].humanName);
-                if (bi < 0) continue;
-                float s = MuscleScale[k].scale;
-                Vector3 min = Vector3.zero, max = Vector3.zero;
-                for (int d = 0; d < 3; d++)
-                {
-                    int m = HumanTrait.MuscleFromBone(bi, d);
-                    if (m < 0) continue;
-                    min[d] = HumanTrait.GetMuscleDefaultMin(m) * s;
-                    max[d] = HumanTrait.GetMuscleDefaultMax(m) * s;
-                }
-                var lim = human[i].limit;
-                if (!lim.useDefaultValues && (lim.min - min).sqrMagnitude < 0.01f && (lim.max - max).sqrMagnitude < 0.01f) continue;
-                float axisLen = lim.axisLength;
-                if (axisLen <= 0f)
-                {
-                    // Длина кости = расстояние до ребёнка в опорной позе
-                    var boneName = human[i].boneName;
-                    int si = System.Array.FindIndex(hd.skeleton, b => b.name == boneName);
-                    for (int j = si + 1; si >= 0 && j < hd.skeleton.Length && axisLen <= 0f; j++)
-                        axisLen = hd.skeleton[j].position.magnitude;
-                    if (axisLen <= 0f) axisLen = 0.1f;
-                }
-                human[i].limit = new HumanLimit { useDefaultValues = false, min = min, max = max, center = Vector3.zero, axisLength = axisLen };
-                changed = true;
-            }
-            if (!changed) return;
-            hd.human = human;
-            mi.humanDescription = hd;
-            mi.SaveAndReimport();
-        }
-
-        /// <summary>Каждый Mixamo-файл: Humanoid, один клип с именем состояния, петля, корень на месте.</summary>
-        static void EnsureMixamoImportSettings(string clip)
-        {
-            var mi = AssetImporter.GetAtPath(MixamoPath(clip)) as ModelImporter;
+            var mi = AssetImporter.GetAtPath(ClipPath(clip)) as ModelImporter;
             if (mi == null) return;
-            bool loop = MixamoLoopClips.Contains(clip);
+            bool loop = LoopClips.Contains(clip);
             bool dirty = false;
             if (mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; dirty = true; }
             if (!mi.importAnimation) { mi.importAnimation = true; dirty = true; }
@@ -140,16 +59,9 @@ namespace FalseParadise.EditorTools
             var cur = mi.clipAnimations;
             if (cur.Length == 1 && cur[0].name == clip && cur[0].loopTime == loop && cur[0].lockRootPositionXZ) return;
 
-            var src = mi.defaultClipAnimations.FirstOrDefault();
-            if (src == null) { Debug.LogWarning($"[Goblin] В {MixamoPath(clip)} нет анимации"); return; }
-            InPlace(src, clip, loop);
-            mi.clipAnimations = new[] { src };
-            mi.SaveAndReimport();
-        }
-
-        static void InPlace(ModelImporterClipAnimation c, string name, bool loop)
-        {
-            c.name = name;
+            var c = mi.defaultClipAnimations.FirstOrDefault();
+            if (c == null) { Debug.LogWarning($"[Goblin] В {ClipPath(clip)} нет анимации"); return; }
+            c.name = clip;
             c.loopTime = loop;
             c.lockRootRotation = true;
             c.lockRootHeightY = true;
@@ -157,38 +69,29 @@ namespace FalseParadise.EditorTools
             c.keepOriginalOrientation = true;
             c.keepOriginalPositionY = true;
             c.keepOriginalPositionXZ = true;
+            mi.clipAnimations = new[] { c };
+            mi.SaveAndReimport();
         }
 
-        static string Short(string take) => take.Substring(take.LastIndexOf('|') + 1);
-
-        /// <summary>Контроллер или null, если клипов нет (тогда гоблин стоит в позе привязки, а не проваливается).</summary>
+        /// <summary>Контроллер или null, если клипов нет (тогда гоблин стоит в позе привязки).</summary>
         public static AnimatorController Build()
         {
-            EnsureImportSettings();
-            foreach (var c in MixamoClips) EnsureMixamoImportSettings(c);
-
-            var embedded = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<AnimationClip>()
-                .Where(c => !c.name.StartsWith("__preview__")).ToDictionary(c => c.name);
-            var mixamo = new Dictionary<string, AnimationClip>();
-            foreach (var n in MixamoClips)
+            EnsureModelImport();
+            var clips = new Dictionary<string, AnimationClip>();
+            foreach (var n in Clips)
             {
-                var c = AssetDatabase.LoadAllAssetsAtPath(MixamoPath(n)).OfType<AnimationClip>()
+                EnsureClipImport(n);
+                var c = AssetDatabase.LoadAllAssetsAtPath(ClipPath(n)).OfType<AnimationClip>()
                     .FirstOrDefault(a => !a.name.StartsWith("__preview__"));
-                if (c != null) mixamo[n] = c;
+                if (c != null) clips[n] = c;
+                else Debug.LogWarning($"[Goblin] Нет клипа {ClipPath(n)}");
             }
-
-            AnimationClip Clip(string n, string fallback = null)
+            if (!clips.ContainsKey("Idle"))
             {
-                if (mixamo.TryGetValue(n, out var c)) return c;
-                if (embedded.TryGetValue(fallback ?? n, out c)) return c;
-                Debug.LogWarning($"[Goblin] Нет клипа {n}");
+                Debug.LogWarning($"[Goblin] Нет клипов в {MixamoFolder}, аниматор не назначен");
                 return null;
             }
-            if (Clip("Idle") == null)
-            {
-                Debug.LogWarning($"[Goblin] Нет клипов ни в {MixamoFolder}, ни в {ModelPath}, аниматор не назначен");
-                return null;
-            }
+            AnimationClip Clip(string n) => clips.TryGetValue(n, out var c) ? c : clips["Idle"];
 
             AssetDatabase.DeleteAsset(ControllerPath);
             var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
@@ -212,45 +115,90 @@ namespace FalseParadise.EditorTools
             loco.AddStateMachineBehaviour<RandomizeFloat>().parameter = "AttackVariant";
 
             // Удар должен приходиться на ~0.4 с после триггера (EnemyController.attackWindup).
-            // Attack1 (Stabbing (1)): выпад правой на ~0.45 с. Attack2 (Stabbing): левой на ~0.6 с → ускорен в 1.4 раза.
-            var attack1 = sm.AddState("Attack1"); attack1.motion = Clip("Attack1", "Attack");
-            var attack2 = sm.AddState("Attack2"); attack2.motion = Clip("Attack2", "Attack");
-            if (mixamo.ContainsKey("Attack2")) attack2.speed = 1.4f;
+            // Attack1 (Stabbing (2)): выпад правой на ~0.5–0.7 с. Attack2 (Stabbing (3)): левой на ~0.6 с. Обе ускорены в 1.4 раза.
+            var attack1 = sm.AddState("Attack1"); attack1.motion = Clip("Attack1"); attack1.speed = 1.4f;
+            var attack2 = sm.AddState("Attack2"); attack2.motion = Clip("Attack2"); attack2.speed = 1.4f;
             var hit = sm.AddState("Hit"); hit.motion = Clip("Hit"); hit.speed = 1.2f;
             var kneel = sm.AddState("Kneel"); kneel.motion = Clip("Kneel");
             var spared = sm.AddState("Spared"); spared.motion = Clip("Spared");
             var death = sm.AddState("Death"); death.motion = Clip("Death");
 
             // Любое состояние → смерть / пощада / колени (в этом порядке приоритета)
-            AnyTo(sm, death, 0.15f, ("Dead", AnimatorConditionMode.If));
-            AnyTo(sm, spared, 0.5f, ("Spared", AnimatorConditionMode.If), ("Dead", AnimatorConditionMode.IfNot));
-            AnyTo(sm, kneel, 0.4f, ("Kneeling", AnimatorConditionMode.If), ("Dead", AnimatorConditionMode.IfNot), ("Spared", AnimatorConditionMode.IfNot));
+            AnyTo(sm, death, 0.15f, ("Dead", AnimatorConditionMode.If, 0f));
+            AnyTo(sm, spared, 0.5f, ("Spared", AnimatorConditionMode.If, 0f), ("Dead", AnimatorConditionMode.IfNot, 0f));
+            AnyTo(sm, kneel, 0.4f, ("Kneeling", AnimatorConditionMode.If, 0f), ("Dead", AnimatorConditionMode.IfNot, 0f), ("Spared", AnimatorConditionMode.IfNot, 0f));
 
-            bool mix = mixamo.ContainsKey("Attack1");
             To(loco, attack1, 0.1f, null, ("Attack", AnimatorConditionMode.If, 0f), ("AttackVariant", AnimatorConditionMode.Less, 0.5f));
             To(loco, attack2, 0.1f, null, ("Attack", AnimatorConditionMode.If, 0f), ("AttackVariant", AnimatorConditionMode.Greater, 0.5f));
-            To(attack1, loco, 0.2f, mix ? 0.65f : 0.85f);
-            To(attack2, loco, 0.2f, mix ? 0.72f : 0.85f);
+            To(attack1, loco, 0.2f, 0.55f);
+            To(attack2, loco, 0.2f, 0.75f);
             To(loco, hit, 0.05f, null, ("Hit", AnimatorConditionMode.If, 0f));
             To(attack1, hit, 0.05f, null, ("Hit", AnimatorConditionMode.If, 0f));
             To(attack2, hit, 0.05f, null, ("Hit", AnimatorConditionMode.If, 0f));
-            To(hit, loco, 0.2f, mixamo.ContainsKey("Hit") ? 0.5f : 0.8f);
+            To(hit, loco, 0.2f, 0.5f);
+
+            // Слой «Кулаки»: только пальцы, всегда сжаты вокруг рукоятей кинжалов
+            ctrl.AddLayer("Fists");
+            var layers = ctrl.layers;
+            var fists = layers[1];
+            fists.defaultWeight = 1f;
+            fists.blendingMode = AnimatorLayerBlendingMode.Override;
+            fists.avatarMask = FingerMask();
+            var fistState = fists.stateMachine.AddState("Fist");
+            fistState.motion = FistClip();
+            fists.stateMachine.defaultState = fistState;
+            ctrl.layers = layers;
 
             EditorUtility.SetDirty(ctrl);
             AssetDatabase.SaveAssets();
             return ctrl;
         }
 
+        static AvatarMask FingerMask()
+        {
+            AssetDatabase.DeleteAsset(FistMaskPath);
+            var mask = new AvatarMask();
+            for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++)
+                mask.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFingers, true);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFingers, true);
+            AssetDatabase.CreateAsset(mask, FistMaskPath);
+            return mask;
+        }
+
+        /// <summary>Поза кулака мышцами Humanoid: все фаланги согнуты, большой палец прижат.</summary>
+        static AnimationClip FistClip()
+        {
+            AssetDatabase.DeleteAsset(FistClipPath);
+            var clip = new AnimationClip { name = "Goblin_Fist" };
+            foreach (var side in new[] { "Left", "Right" })
+                foreach (var finger in new[] { "Thumb", "Index", "Middle", "Ring", "Little" })
+                {
+                    bool thumb = finger == "Thumb";
+                    for (int j = 1; j <= 3; j++)
+                        Set(clip, $"{side}Hand.{finger}.{j} Stretched", thumb ? -0.4f : -1f);
+                    Set(clip, $"{side}Hand.{finger}.Spread", thumb ? 0.3f : 0f);
+                }
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            settings.loopTime = true;
+            AnimationUtility.SetAnimationClipSettings(clip, settings);
+            AssetDatabase.CreateAsset(clip, FistClipPath);
+            return clip;
+        }
+
+        static void Set(AnimationClip clip, string muscle, float v) =>
+            clip.SetCurve("", typeof(Animator), muscle, AnimationCurve.Constant(0f, 1f, v));
+
         public static Avatar LoadAvatar() =>
             AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().FirstOrDefault();
 
-        static void AnyTo(AnimatorStateMachine sm, AnimatorState dst, float dur, params (string p, AnimatorConditionMode m)[] conds)
+        static void AnyTo(AnimatorStateMachine sm, AnimatorState dst, float dur, params (string p, AnimatorConditionMode m, float v)[] conds)
         {
             var t = sm.AddAnyStateTransition(dst);
             t.canTransitionToSelf = false;
             t.duration = dur;
             t.hasExitTime = false;
-            foreach (var c in conds) t.AddCondition(c.m, 0f, c.p);
+            foreach (var c in conds) t.AddCondition(c.m, c.v, c.p);
         }
 
         static void To(AnimatorState src, AnimatorState dst, float dur, float? exitTime, params (string p, AnimatorConditionMode m, float v)[] conds)

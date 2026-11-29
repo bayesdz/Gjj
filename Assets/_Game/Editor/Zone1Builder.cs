@@ -28,7 +28,7 @@ namespace FalseParadise.EditorTools
         const string MatDir = ArtDir + "/Materials";
         const string MeshPath = ArtDir + "/Zone1_Meshes.asset";
         const string PostPath = ArtDir + "/Zone1_Post.asset";
-        const string GoblinModelPath = "Assets/_Game/Art/Characters/Goblin/Goblin_Evil.fbx";
+        const string GoblinModelPath = GoblinAnimator.ModelPath; // Mixamo-риг на сетке Hyper3D Rodin
         static RuntimeAnimatorController goblinController;
         const float GoblinModelScale = 1.15f; // FBX 1.3 м → ~1.5 м, как прежний гоблин
         const int Seed = 1337;
@@ -2285,7 +2285,6 @@ namespace FalseParadise.EditorTools
                 anim.runtimeAnimatorController = goblinController;
                 anim.applyRootMotion = false;
                 anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
-                if (goblinController != null) lieGo.AddComponent<HeadStabilizer>(); // голова не уходит в грудь
             }
             else lieGo = MeshObject("Illusion", go.transform, lie, lieMats, false);
             var trueGo = MeshObject("Truth", go.transform, truth, trueMats, false);
@@ -2299,7 +2298,7 @@ namespace FalseParadise.EditorTools
         }
 
         /// <summary>
-        /// Материалы модели Goblin_Evil: кожа URP Lit с текстурами Rodin (цвет, нормали, металл/гладкость),
+        /// Материалы модели гоблина: кожа URP Lit с текстурами Rodin (цвет, нормали, металл/гладкость),
         /// кинжалы — кожа рукояти и тёмное железо. Материалы-ассеты лежат рядом с FBX.
         /// </summary>
         static void ApplyGoblinMaterials(GameObject model)
