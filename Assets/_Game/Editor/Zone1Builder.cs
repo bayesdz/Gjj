@@ -2426,8 +2426,8 @@ namespace FalseParadise.EditorTools
             lantern.transform.SetParent(cam.transform, false);
             lantern.transform.localPosition = new Vector3(0f, 0.5f, -0.7f);
             lantern.type = LightType.Point;
-            lantern.range = 9f;
-            lantern.intensity = 1.2f;
+            lantern.range = 11f;
+            lantern.intensity = 1.6f;
             lantern.color = new Color(1f, 0.75f, 0.5f);
             lantern.shadows = LightShadows.None;
 
@@ -2479,17 +2479,17 @@ namespace FalseParadise.EditorTools
             // Тени в референсе не чёрные, а холодные сине-серые: сверху холод, снизу тёплый отсвет пола
             // Холодный эмбиент (светлее, от автора) и туман ExponentialSquared в голубой оттенок (эксперт):
             // силуэты читаются, дальний план уходит в воздух, а не в чёрную пустоту
-            var illusionFog = new Color(0.07f, 0.085f, 0.13f);
-            var illusionAmbient = new Color(0.17f, 0.19f, 0.29f);
+            var illusionFog = new Color(0.11f, 0.13f, 0.19f);
+            var illusionAmbient = new Color(0.29f, 0.32f, 0.47f); // светлее (просьба игрока): было 0.17/0.19/0.29
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = illusionAmbient;
-            RenderSettings.ambientEquatorColor = new Color(0.14f, 0.145f, 0.21f);
-            RenderSettings.ambientGroundColor = new Color(0.16f, 0.12f, 0.10f);
+            RenderSettings.ambientEquatorColor = new Color(0.24f, 0.245f, 0.34f);
+            RenderSettings.ambientGroundColor = new Color(0.27f, 0.21f, 0.17f);
             RenderSettings.ambientIntensity = 1f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.032f;
+            RenderSettings.fogDensity = 0.024f;
             RenderSettings.fogColor = illusionFog;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.reflectionIntensity = 0f;
@@ -2543,8 +2543,8 @@ namespace FalseParadise.EditorTools
             so.FindProperty("illusionAmbient").colorValue = illusionAmbient;
             so.FindProperty("illusionFog").colorValue = illusionFog;
             so.FindProperty("illusionTorch").colorValue = TorchColor;
-            so.FindProperty("truthAmbient").colorValue = new Color(0.24f, 0.22f, 0.2f);
-            so.FindProperty("truthFog").colorValue = new Color(0.13f, 0.11f, 0.1f);
+            so.FindProperty("truthAmbient").colorValue = new Color(0.36f, 0.33f, 0.3f);
+            so.FindProperty("truthFog").colorValue = new Color(0.18f, 0.155f, 0.14f);
             so.FindProperty("truthTorch").colorValue = new Color(1f, 0.8f, 0.5f);
             var list = so.FindProperty("torches");
             list.arraySize = moodLights.Count;
@@ -2579,11 +2579,11 @@ namespace FalseParadise.EditorTools
             bloom.scatter.Override(0.7f);
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.26f);
+            vignette.intensity.Override(0.18f);
             vignette.smoothness.Override(0.5f);
 
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(1.18f);
+            color.postExposure.Override(1.6f);
             color.contrast.Override(18f);
             color.saturation.Override(0f);
 
