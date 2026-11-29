@@ -16,6 +16,9 @@ public class GoblinImportSettings : AssetPostprocessor
         mi.importAnimation = true;
         mi.importCameras = false;
         mi.importLights = false;
+        // Mixamo-клипы (Goblin/Mixamo) скачаны без скина: только скелет и анимация
+        if (assetPath.Contains("/Mixamo/"))
+            mi.materialImportMode = ModelImporterMaterialImportMode.None;
     }
 
     void OnPreprocessTexture()
