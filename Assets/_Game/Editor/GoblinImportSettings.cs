@@ -1,13 +1,11 @@
-using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
 // Import settings for the evil goblin model (Assets/_Game/Art/Characters/Goblin):
-// Humanoid rig, animation clips (names, loops, in-place), normal / metallic-smoothness textures.
+// Humanoid rig and texture types. Clip settings live in GoblinAnimator.EnsureImportSettings (saved to .meta).
 public class GoblinImportSettings : AssetPostprocessor
 {
     const string Folder = "Assets/_Game/Art/Characters/Goblin/";
-    static readonly string[] LoopClips = { "Idle", "Run", "Kneel", "Spared" };
 
     void OnPreprocessModel()
     {
@@ -18,28 +16,6 @@ public class GoblinImportSettings : AssetPostprocessor
         mi.importAnimation = true;
         mi.importCameras = false;
         mi.importLights = false;
-    }
-
-    void OnPreprocessAnimation()
-    {
-        if (!assetPath.StartsWith(Folder)) return;
-        var mi = (ModelImporter)assetImporter;
-        var clips = mi.defaultClipAnimations;
-        // Takes are exported only from the armature: "Goblin_Evil|Idle" -> "Idle"; other takes are dropped.
-        var keep = clips.Where(c => c.takeName.Contains("|") && c.takeName.StartsWith("Goblin_Evil|")).ToArray();
-        foreach (var c in keep)
-        {
-            c.name = c.takeName.Substring(c.takeName.LastIndexOf('|') + 1);
-            c.loopTime = LoopClips.Contains(c.name);
-            // Clips are authored in place: keep body motion as keyed, no root motion.
-            c.lockRootRotation = true;
-            c.lockRootHeightY = true;
-            c.lockRootPositionXZ = true;
-            c.keepOriginalOrientation = true;
-            c.keepOriginalPositionY = true;
-            c.keepOriginalPositionXZ = true;
-        }
-        mi.clipAnimations = keep.Length > 0 ? keep : clips;
     }
 
     void OnPreprocessTexture()

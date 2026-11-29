@@ -19,10 +19,61 @@ namespace FalseParadise.EditorTools
         [MenuItem("False Paradise/Rebuild Goblin Animator")]
         static void Menu() => Build();
 
+        static readonly string[] ClipNames = { "Idle", "Run", "Attack", "Hit", "Kneel", "Spared", "Death" };
+        static readonly string[] LoopClips = { "Idle", "Run", "Kneel", "Spared" };
+
+        /// <summary>
+        /// Настройки анимаций прямо в импортере FBX (сохраняются в .meta): Humanoid, клипы по именам
+        /// дублей ("Goblin_Evil|Idle" → "Idle"), петли, движение на месте. Переимпорт только при расхождении.
+        /// </summary>
+        public static void EnsureImportSettings()
+        {
+            var mi = AssetImporter.GetAtPath(ModelPath) as ModelImporter;
+            if (mi == null) return;
+            bool dirty = false;
+            if (mi.animationType != ModelImporterAnimationType.Human) { mi.animationType = ModelImporterAnimationType.Human; dirty = true; }
+            if (!mi.importAnimation) { mi.importAnimation = true; dirty = true; }
+            if (dirty) mi.SaveAndReimport();
+
+            var current = mi.clipAnimations.Select(c => c.name).OrderBy(n => n);
+            if (current.SequenceEqual(ClipNames.OrderBy(n => n))) return;
+
+            var clips = mi.defaultClipAnimations
+                .Where(c => ClipNames.Contains(Short(c.takeName)))
+                .GroupBy(c => Short(c.takeName)).Select(g => g.First()).ToArray();
+            foreach (var c in clips)
+            {
+                c.name = Short(c.takeName);
+                c.loopTime = LoopClips.Contains(c.name);
+                c.lockRootRotation = true;
+                c.lockRootHeightY = true;
+                c.lockRootPositionXZ = true;
+                c.keepOriginalOrientation = true;
+                c.keepOriginalPositionY = true;
+                c.keepOriginalPositionXZ = true;
+            }
+            if (clips.Length == 0)
+            {
+                Debug.LogWarning("[Goblin] В FBX нет дублей анимаций: " + string.Join(", ", mi.defaultClipAnimations.Select(c => c.takeName)));
+                return;
+            }
+            mi.clipAnimations = clips;
+            mi.SaveAndReimport();
+        }
+
+        static string Short(string take) => take.Substring(take.LastIndexOf('|') + 1);
+
+        /// <summary>Контроллер или null, если клипов нет (тогда гоблин стоит в позе привязки, а не проваливается).</summary>
         public static AnimatorController Build()
         {
+            EnsureImportSettings();
             var clips = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<AnimationClip>()
                 .Where(c => !c.name.StartsWith("__preview__")).ToDictionary(c => c.name);
+            if (!clips.ContainsKey("Idle"))
+            {
+                Debug.LogWarning($"[Goblin] Нет клипов в {ModelPath}, аниматор не назначен");
+                return null;
+            }
             AnimationClip Clip(string n)
             {
                 if (!clips.TryGetValue(n, out var c)) Debug.LogWarning($"[Goblin] Нет клипа {n} в {ModelPath}");
