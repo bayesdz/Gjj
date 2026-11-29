@@ -18,8 +18,8 @@ namespace FalseParadise
         [Tooltip("Градусов на пиксель движения мыши")]
         [SerializeField] float mouseSensitivity = 0.12f;
         [SerializeField] float maxPitch = 85f;
-        [Tooltip("С поверхностей круче slopeLimit контроллера игрок соскальзывает и не может прыгать")]
-        [SerializeField] float steepSlideSpeed = 7f;
+        [Tooltip("С поверхностей круче slopeLimit контроллера нельзя прыгать, игрок плавно съезжает вниз (м/с)")]
+        [SerializeField] float steepSlideSpeed = 2.5f;
 
         /// <summary>Блокирует движение и обзор (осмотр предмета, диалог, катсцена).</summary>
         public bool InputLocked { get; set; }
@@ -86,15 +86,14 @@ namespace FalseParadise
             float speed = canControl && kb.leftShiftKey.isPressed ? sprintSpeed : walkSpeed;
             Vector3 horizontal = (transform.right * move.x + transform.forward * move.y) * speed;
 
-            // Крутой склон (камни, стены пещеры): нельзя идти вверх и прыгать, тело соскальзывает вниз.
+            // Крутой склон (камни, стены пещеры): прыгать нельзя — иначе по стене можно забраться прыжками.
+            // Шагом вверх не пускает сам CharacterController (slopeLimit). Мягко сносит вниз по склону,
+            // управление не блокируем, чтобы не застревать в складках между склонами.
             onSteep = cc.isGrounded && Vector3.Angle(groundNormal, Vector3.up) > cc.slopeLimit;
             if (onSteep)
             {
-                Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, groundNormal).normalized;
-                Vector3 uphillFlat = -new Vector3(downhill.x, 0f, downhill.z).normalized;
-                float up = Vector3.Dot(horizontal, uphillFlat);
-                if (up > 0f) horizontal -= uphillFlat * up;
-                horizontal += downhill * steepSlideSpeed;
+                var downFlat = new Vector3(groundNormal.x, 0f, groundNormal.z);
+                if (downFlat.sqrMagnitude > 0.0001f) horizontal += downFlat.normalized * steepSlideSpeed;
             }
 
             if (cc.isGrounded && verticalVelocity < 0f) verticalVelocity = -2f;
@@ -111,6 +110,7 @@ namespace FalseParadise
         {
             // Опора под ногами: контакт в нижней полусфере капсулы. Берём самый пологий за кадр.
             if (hit.point.y > transform.position.y + cc.center.y - cc.height * 0.5f + cc.radius) return;
+            if (hit.normal.y < 0.1f) return; // почти вертикальная стена у ног — это не опора
             if (!hadGroundHit || hit.normal.y > groundNormal.y) groundNormal = hit.normal;
             hadGroundHit = true;
         }
