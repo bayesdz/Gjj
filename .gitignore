@@ -51,3 +51,7 @@ apikey*.txt
 # OS
 .DS_Store
 Thumbs.db
+
+# Blender backups and raw generator downloads
+*.blend1
+Art/Goblin/Rodin/
