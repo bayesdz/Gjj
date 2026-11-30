@@ -1852,22 +1852,32 @@ namespace FalseParadise.EditorTools
         static void BuildAtmosphere(Camera cam, Light sun)
         {
             // Подземелье: свет снизу от лавы, тёмный свод; туман ExponentialSquared прячет дальние стены
-            var lieFog = new Color(0.12f, 0.045f, 0.035f);
-            var lieAmbient = new Color(0.26f, 0.15f, 0.13f);
+            // Светлее: закатное солнце бьёт сквозь пролом (SunRot), заметный заполняющий свет и редкий туман
+            var lieFog = new Color(0.30f, 0.16f, 0.13f);
+            var lieAmbient = new Color(0.46f, 0.33f, 0.31f);
             foreach (var dl in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
-                if (dl.type == LightType.Directional) Object.DestroyImmediate(dl.gameObject);
-            RenderSettings.sun = null;
+                if (dl.type == LightType.Directional && sun == null) sun = dl;
+            if (sun != null)
+            {
+                sun.name = "Sun (сквозь пролом)";
+                sun.transform.rotation = SunRot;
+                sun.color = new Color(1f, 0.42f, 0.3f);
+                sun.intensity = 2.4f;
+                sun.shadows = LightShadows.Soft;
+                sun.shadowStrength = 0.75f;
+            }
+            RenderSettings.sun = sun;
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = lieAmbient;
-            RenderSettings.ambientEquatorColor = new Color(0.22f, 0.14f, 0.12f);
-            RenderSettings.ambientGroundColor = new Color(0.12f, 0.08f, 0.07f);
+            RenderSettings.ambientEquatorColor = new Color(0.40f, 0.30f, 0.27f);
+            RenderSettings.ambientGroundColor = new Color(0.22f, 0.16f, 0.14f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.014f;
+            RenderSettings.fogDensity = 0.0075f;
             RenderSettings.fogColor = lieFog;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
-            RenderSettings.reflectionIntensity = 0f;
+            RenderSettings.reflectionIntensity = 0.35f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = lieFog;
             cam.farClipPlane = 300f;
@@ -1878,7 +1888,7 @@ namespace FalseParadise.EditorTools
             so.FindProperty("illusionAmbient").colorValue = lieAmbient;
             so.FindProperty("illusionFog").colorValue = lieFog;
             so.FindProperty("illusionTorch").colorValue = new Color(1f, 0.3f, 0.15f);
-            so.FindProperty("truthAmbient").colorValue = new Color(0.36f, 0.32f, 0.46f);
+            so.FindProperty("truthAmbient").colorValue = new Color(0.58f, 0.50f, 0.60f);
             so.FindProperty("truthFog").colorValue = new Color(0.62f, 0.44f, 0.36f);
             so.FindProperty("truthTorch").colorValue = new Color(1f, 0.74f, 0.44f);
             so.FindProperty("sun").objectReferenceValue = sun;
@@ -1886,6 +1896,9 @@ namespace FalseParadise.EditorTools
             so.FindProperty("truthSun").colorValue = new Color(1f, 0.76f, 0.48f);
             so.FindProperty("illusionSunIntensity").floatValue = 2.4f;
             so.FindProperty("truthSunIntensity").floatValue = 3.1f;
+            so.FindProperty("driveFogDensity").boolValue = true;
+            so.FindProperty("illusionFogDensity").floatValue = 0.0075f;
+            so.FindProperty("truthFogDensity").floatValue = 0.0055f;
             var list = so.FindProperty("torches");
             list.arraySize = warmLights.Count;
             for (int i = 0; i < warmLights.Count; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = warmLights[i];
@@ -1923,8 +1936,8 @@ namespace FalseParadise.EditorTools
             vignette.intensity.Override(0.28f);
             vignette.smoothness.Override(0.45f);
             var color = profile.Add<ColorAdjustments>(true);
-            color.postExposure.Override(1.05f);
-            color.contrast.Override(18f);
+            color.postExposure.Override(1.5f);
+            color.contrast.Override(12f);
             color.saturation.Override(-4f);
             var lgg = profile.Add<LiftGammaGain>(true);
             lgg.lift.Override(new Vector4(0.97f, 0.98f, 1.04f, -0.01f));
