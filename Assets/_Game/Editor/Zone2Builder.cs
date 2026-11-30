@@ -458,6 +458,36 @@ namespace FalseParadise.EditorTools
             return m;
         }
 
+        static Mesh SkyDisc(string name, float radius)
+        {
+            var v = new List<Vector3> { Vector3.zero };
+            var c = new List<Color> { new Color(1f, 1f, 1f, 1f) };
+            var t = new List<int>();
+            const int seg = 32;
+            float[] rings = { 0.45f, 1f };
+            Color[] cols = { new Color(0.8f, 0.88f, 1f, 0.8f), new Color(0.6f, 0.75f, 1f, 0f) };
+            for (int k = 0; k < rings.Length; k++)
+            for (int i = 0; i < seg; i++)
+            {
+                float a = i * Mathf.PI * 2f / seg;
+                v.Add(new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * radius * rings[k]);
+                c.Add(cols[k]);
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int i1 = (i + 1) % seg;
+                t.AddRange(new[] { 0, 1 + i1, 1 + i, 0, 1 + i, 1 + i1 });
+                int a0 = 1 + i, a1 = 1 + i1, b0 = a0 + seg, b1 = a1 + seg;
+                t.AddRange(new[] { a0, a1, b1, a0, b1, b0, a0, b1, a1, a0, b0, b1 });
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(v);
+            mesh.SetColors(c);
+            mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         /// <summary>Материал неба в проломе (пока простое свечение заката).</summary>
         static Material SkyMat(string name) => Glow(name, new Color(1f, 0.68f, 0.42f), 1.6f);
 
