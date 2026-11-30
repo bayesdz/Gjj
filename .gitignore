@@ -58,3 +58,7 @@ Thumbs.db
 # Blender backups and raw generator downloads
 *.blend1
 Art/Goblin/Rodin/
+
+# Local Windows build output and stray screenshots in the repo root
+/FalseParadise/
+/*.png

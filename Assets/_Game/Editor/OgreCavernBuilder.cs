@@ -11,7 +11,8 @@ namespace FalseParadise.EditorTools
 {
     /// <summary>
     /// Зона 2 — Деревня и крепость огров (пещера с проломом, стилизованный low-poly).
-    /// Меню False Paradise → Build Zone 2 (Ogre Village), сцена Zone2_OgreVillage.unity.
+    /// Альтернативная версия: меню False Paradise → Alt, сцена Zone2_OgreVillage_Alt.unity
+    /// (основную Zone2_OgreVillage строит Zone2Builder).
     /// Огромная пещера с гранёным сводом и сталактитами, пролом в своде, сквозь который
     /// в золотом тумане падают лучи заката. Внизу — деревня огров: круглые хижины под соломой,
     /// мощёная дорога, огород с тыквами, колодец, костёр, кузница с кирпичным горном.
@@ -22,7 +23,7 @@ namespace FalseParadise.EditorTools
     /// </summary>
     public static class OgreCavernBuilder
     {
-        const string ScenePath = "Assets/_Game/Scenes/Zone2_OgreVillage.unity";
+        const string ScenePath = "Assets/_Game/Scenes/Zone2_OgreVillage_Alt.unity";
         const string MatDir = "Assets/_Game/Art/OgreCavern";
 
         // Пещера: эллипсоид
@@ -47,7 +48,7 @@ namespace FalseParadise.EditorTools
             mBone, mSkinIllusion, mSkinTruth, mEyeRed, mApron, mGold, mCloth1, mCloth2, mWater, mSkin, mLeather,
             mSteel, mMarble, mPortal, mFlower, mSpark, mDust, mBeam;
 
-        [MenuItem("False Paradise/Build Zone 2 (Ogre Village)")]
+        [MenuItem("False Paradise/Alt/Build Zone 2 - Claude cavern (по картинке)")]
         public static void Menu() => Build(askSave: true);
 
         public static void Build(bool askSave = true)

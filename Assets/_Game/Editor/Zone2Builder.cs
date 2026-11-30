@@ -27,7 +27,7 @@ namespace FalseParadise.EditorTools
     /// </summary>
     public static class Zone2Builder
     {
-        const string ScenePath = "Assets/_Game/Scenes/Zone2_OgreVillage_Old.unity";
+        const string ScenePath = "Assets/_Game/Scenes/Zone2_OgreVillage.unity";
         const string ArtDir = "Assets/_Game/Art/Zone2";
         const string MatDir = ArtDir + "/Materials";
         const string MeshPath = ArtDir + "/Zone2_Meshes.asset";
@@ -78,6 +78,10 @@ namespace FalseParadise.EditorTools
         static readonly Vector2 SmithPos = new Vector2(16f, -8.5f);
         static readonly Vector2 ChiefPos = new Vector2(44f, 87f);
         static readonly Vector2 SonPos = new Vector2(45.5f, 90.5f);
+        // Остатки старой лавовой версии: расселина в рельефе и шахта над лестницей к свету всё ещё используются
+        const float LavaY = -3f;
+        static readonly Vector2 ShaftC = new Vector2(93f, 88f);
+        const float ShaftR = 4.5f;
         static readonly Vector2 RiftC = new Vector2(30f, 36f); // огромный пролом в своде пещеры над деревней и крепостью
         static readonly Vector2 StairRiftC = new Vector2(82f, 88f); // пролом над Лестницей к свету
         static readonly Quaternion SunRot = Quaternion.Euler(34f, 218f, 0f); // лучи заката льются сквозь пролом в деревню
@@ -252,10 +256,10 @@ namespace FalseParadise.EditorTools
         static Material mClothRed, mClothBone, mBone, mClothGreen, mClothOchre, mClothBlue, mClothWhite;
         static Material mLeaf, mLeafDark, mBark, mGrass, mCabbage, mPumpkin, mFlower, mThorn, mSoil, mGold;
         static Material mOgreSkin, mOgreSkinTrue, mOgreEyes, mOgreEyesTrue, mHide, mTunic, mApron;
-        static Material mSkin, mSleeve, mSteel, mSkyLie, mSkyTrue, gSunLie, gSunTrue, gStair, gRiftLie, gRiftTrue;
+        static Material mSkin, mSleeve, mSteel, mSkyLie, mSkyTrue, gSunLie, gSunTrue, gStair, gRiftLie, gRiftTrue, gDaylight;
         static Material pFire, pSmoke, pEmbers, pDust, pHaze, pGold;
 
-        [MenuItem("False Paradise/Old/Build Zone 2 (lava cave, old)")]
+        [MenuItem("False Paradise/Build Zone 2 (Ogre Village)")]
         public static void Build()
         {
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -281,6 +285,7 @@ namespace FalseParadise.EditorTools
                 EditorUtility.DisplayProgressBar("Zone 2", "Рельеф подземного грота и свод", 0.15f);
                 BuildTerrain(world);
                 BuildCavernVault(world);
+                BuildBounds(world);
 
                 EditorUtility.DisplayProgressBar("Zone 2", "Хижины, кузница, огороды", 0.35f);
                 BuildHuts(world);
@@ -301,7 +306,7 @@ namespace FalseParadise.EditorTools
 
                 EditorUtility.DisplayProgressBar("Zone 2", "Свет, атмосфера", 0.88f);
                 var cam = BuildPlayer();
-                BuildAtmosphere(cam, lavaKey);
+                BuildAtmosphere(cam, null);
                 BuildNarration(world);
 
                 EditorUtility.DisplayProgressBar("Zone 2", "Сохранение", 0.96f);
@@ -396,6 +401,7 @@ namespace FalseParadise.EditorTools
             gSunLie = Glow("Z2_SunIllusion", Color.white, 1.2f);
             gSunTrue = Glow("Z2_SunTruth", Color.white, 1.4f);
             gStair = Glow("Z2_StairBeam", new Color(1f, 0.85f, 0.55f), 0.5f);
+            gDaylight = Glow("Z2_Daylight", new Color(0.9f, 0.95f, 1f), 3f);
             gRiftLie = Glow("Z2_RiftBeamLie", new Color(0.95f, 0.24f, 0.10f), 0.28f);
             gRiftTrue = Glow("Z2_RiftBeamTrue", new Color(1f, 0.72f, 0.38f), 0.32f);
 
@@ -451,6 +457,9 @@ namespace FalseParadise.EditorTools
             EditorUtility.SetDirty(m);
             return m;
         }
+
+        /// <summary>Материал неба в проломе (пока простое свечение заката).</summary>
+        static Material SkyMat(string name) => Glow(name, new Color(1f, 0.68f, 0.42f), 1.6f);
 
         static Material Glow(string name, Color c, float intensity)
         {
