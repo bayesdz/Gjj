@@ -167,6 +167,14 @@ namespace FalseParadise.EditorTools
                 float fm = FissureMask(x, z);
                 if (fm > 0f) h = Mathf.Lerp(h, LavaY - 1.5f, fm);
             }
+            // Ровная площадка под каждой хижиной, иначе на склоне цоколь висит в воздухе
+            foreach (var hut in Huts)
+            {
+                float hd = Vector2.Distance(new Vector2(x, z), hut);
+                if (hd > HutR + 6f) continue;
+                float pad = FloorH(hut.x, hut.y);
+                h = Mathf.Lerp(h, pad, 1f - Smooth(HutR + 1.5f, HutR + 6f, hd));
+            }
             return h;
         }
 
@@ -1030,7 +1038,8 @@ namespace FalseParadise.EditorTools
         {
             var lp = new LowPolyMesh(6);
             float R0 = HutR * (0.92f + (float)r.NextDouble() * 0.16f);
-            lp.Lathe(0, Matrix4x4.identity, new[] { -0.4f, 0.6f, 1.2f }, new[] { R0 + 0.35f, R0 + 0.25f, R0 + 0.1f }, 12, r, 0.08f, true);
+            // Цоколь уходит в землю на 2.5 м: на неровном грунте хижина не висит
+            lp.Lathe(0, Matrix4x4.identity, new[] { -2.5f, -0.4f, 0.6f, 1.2f }, new[] { R0 + 0.5f, R0 + 0.35f, R0 + 0.25f, R0 + 0.1f }, 12, r, 0.08f, true);
             lp.Lathe(1, Matrix4x4.identity, new[] { 1.2f, 3.6f }, new[] { R0, R0 - 0.1f }, 12, r, 0.02f);
             // Вертикальные столбы каркаса
             for (int k = 0; k < 6; k++)
@@ -1212,9 +1221,23 @@ namespace FalseParadise.EditorTools
                 tru.Box(3, Matrix4x4.identity, a + Vector3.down * 0.4f, size);
             }
             var rot = Quaternion.LookRotation(Flat(FirePos - c));
-            DualObject($"Garden_{idx}", root, Ground(c, -0.05f), rot,
+            var garden = DualObject($"Garden_{idx}", root, Ground(c, -0.05f), rot,
                 Register(lie.ToMesh($"Z2_GardenLie_{idx}")), new[] { mSoil, mBone, mThorn, mWoodDark },
                 Register(tru.ToMesh($"Z2_GardenTrue_{idx}")), new[] { mSoil, mCabbage, mPumpkin, mWood, mLeaf });
+            // Ограда / частокол твёрдые в обоих обликах (сквозь колья не пройти); в калитку войти можно
+            void FenceCollider(Vector3 centre, Vector3 size)
+            {
+                var bc = garden.AddComponent<BoxCollider>();
+                bc.center = centre;
+                bc.size = size;
+            }
+            const float fh = 1.8f, ft = 0.35f;
+            FenceCollider(new Vector3(0f, fh * 0.5f, d * 0.5f), new Vector3(w + ft, fh, ft));
+            FenceCollider(new Vector3(-w * 0.5f, fh * 0.5f, 0f), new Vector3(ft, fh, d + ft));
+            FenceCollider(new Vector3(w * 0.5f, fh * 0.5f, 0f), new Vector3(ft, fh, d + ft));
+            float half = (w * 0.5f - 0.8f);
+            FenceCollider(new Vector3(-(0.8f + half * 0.5f), fh * 0.5f, -d * 0.5f), new Vector3(half + ft, fh, ft));
+            FenceCollider(new Vector3(0.8f + half * 0.5f, fh * 0.5f, -d * 0.5f), new Vector3(half + ft, fh, ft));
         }
 
         static void BonesAt(LowPolyMesh lp, int sub, Vector3 p)
