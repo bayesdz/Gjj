@@ -397,8 +397,9 @@ namespace FalseParadise.EditorTools
             mSleeve = Lit("Z2_HeroSleeve", new Color(0.3f, 0.26f, 0.32f));
             mSteel = Lit("Z2_Steel", new Color(0.42f, 0.44f, 0.48f), 0f, 0.45f, 0.7f);
 
-            mSkyLie = SkyMat("Z2_SkyIllusion");
-            mSkyTrue = SkyMat("Z2_SkyTruth");
+            // Небо в проломе: в иллюзии — кровавый закат, через Око — золотой
+            mSkyLie = SkyMat("Z2_SkyIllusion", new Color(0.95f, 0.3f, 0.18f), 1.25f);
+            mSkyTrue = SkyMat("Z2_SkyTruth", new Color(1f, 0.62f, 0.36f), 1.55f);
             gSunLie = Glow("Z2_SunIllusion", Color.white, 1.2f);
             gSunTrue = Glow("Z2_SunTruth", Color.white, 1.4f);
             gStair = Glow("Z2_StairBeam", new Color(1f, 0.85f, 0.55f), 0.5f);
@@ -494,8 +495,28 @@ namespace FalseParadise.EditorTools
             return mesh;
         }
 
-        /// <summary>Материал неба в проломе (пока простое свечение заката).</summary>
-        static Material SkyMat(string name) => Glow(name, new Color(1f, 0.68f, 0.42f), 1.6f);
+        /// <summary>Процедурное небо заката, которое видно сквозь пролом в своде (солнце — RenderSettings.sun).</summary>
+        static Material SkyMat(string name, Color tint, float exposure)
+        {
+            string path = $"{MatDir}/{name}.mat";
+            var shader = Shader.Find("Skybox/Procedural");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null || m.shader != shader)
+            {
+                if (m != null) AssetDatabase.DeleteAsset(path);
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            m.SetFloat("_SunDisk", 2f);
+            m.SetFloat("_SunSize", 0.07f);
+            m.SetFloat("_SunSizeConvergence", 4f);
+            m.SetFloat("_AtmosphereThickness", 1.6f);
+            m.SetColor("_SkyTint", tint);
+            m.SetColor("_GroundColor", new Color(0.32f, 0.16f, 0.12f));
+            m.SetFloat("_Exposure", exposure);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
 
         static Material Glow(string name, Color c, float intensity)
         {
@@ -1867,7 +1888,7 @@ namespace FalseParadise.EditorTools
                 sun.shadowStrength = 0.75f;
             }
             RenderSettings.sun = sun;
-            RenderSettings.skybox = null;
+            RenderSettings.skybox = mSkyLie;   // сквозь пролом видно небо заката, а не пустоту
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = lieAmbient;
             RenderSettings.ambientEquatorColor = new Color(0.40f, 0.30f, 0.27f);
@@ -1878,9 +1899,9 @@ namespace FalseParadise.EditorTools
             RenderSettings.fogColor = lieFog;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.reflectionIntensity = 0.35f;
-            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.clearFlags = CameraClearFlags.Skybox;
             cam.backgroundColor = lieFog;
-            cam.farClipPlane = 300f;
+            cam.farClipPlane = 400f;
 
             // Иллюзия: кровавая лава и багровые факелы. Правда: тёплый очаг горы
             var mood = new GameObject("TruthMood").AddComponent<TruthMood>();
@@ -1896,6 +1917,8 @@ namespace FalseParadise.EditorTools
             so.FindProperty("truthSun").colorValue = new Color(1f, 0.76f, 0.48f);
             so.FindProperty("illusionSunIntensity").floatValue = 2.4f;
             so.FindProperty("truthSunIntensity").floatValue = 3.1f;
+            so.FindProperty("skyIllusion").objectReferenceValue = mSkyLie;
+            so.FindProperty("skyTruth").objectReferenceValue = mSkyTrue;
             so.FindProperty("driveFogDensity").boolValue = true;
             so.FindProperty("illusionFogDensity").floatValue = 0.0075f;
             so.FindProperty("truthFogDensity").floatValue = 0.0055f;

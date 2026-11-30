@@ -29,7 +29,9 @@ namespace FalseParadise
         [SerializeField] float fadeTime = 0.35f;
         [SerializeField] List<Light> torches = new List<Light>();
 
-        [Header("Необязательно: туман и лучи (большие пещеры)")]
+        [Header("Необязательно: небо (видно сквозь пролом), туман и лучи")]
+        [SerializeField] Material skyIllusion;
+        [SerializeField] Material skyTruth;
         [SerializeField] bool driveFogDensity;
         [SerializeField] float illusionFogDensity = 0.02f;
         [SerializeField] float truthFogDensity = 0.012f;
@@ -76,6 +78,11 @@ namespace FalseParadise
             var cam = Camera.main;
             if (cam != null) cam.backgroundColor = RenderSettings.fogColor;
 
+            if (skyIllusion != null && skyTruth != null)
+            {
+                var sky = t >= 0.5f ? skyTruth : skyIllusion;
+                if (RenderSettings.skybox != sky) RenderSettings.skybox = sky;
+            }
             if (driveFogDensity) RenderSettings.fogDensity = Mathf.Lerp(illusionFogDensity, truthFogDensity, t);
             if (beams.Count > 0)
             {
