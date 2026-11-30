@@ -15,6 +15,7 @@
 | Сервис или модель | Для чего (в игре или в разработке) | Условия использования |
 |---|---|---|
 | Hyper3D Rodin (Gen-2.5), hyper3d.ai | Генерация 3D-модели злого гоблина по картинкам (`Assets/_Game/Art/Characters/Goblin`) | Платная подписка; условия: hyper3d.ai (сверить пункт о коммерческом использовании) |
+| Mixamo (Adobe), mixamo.com | Анимации гоблина: Orc Idle, Mutant Run, Stabbing ×2, Zombie Reaction Hit, Kneeling Inspecting, Standing, Falling Back Death (`Goblin/Mixamo`) | Бесплатно с Adobe ID, роялти-фри для игр (нельзя распространять сами файлы отдельно) |
 | | | |
 
 ## Внешние ассеты

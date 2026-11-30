@@ -11,7 +11,7 @@ namespace FalseParadise.EditorTools
     /// </summary>
     public static class LowPolyMeshes
     {
-        const string MeshDir = EnvironmentProps.MeshDir;
+        const string MeshDir = "Assets/_Game/Art/OgreCavern/Meshes";
 
         /// <summary>Накопитель треугольников с плоским затенением и несколькими сабмешами.</summary>
         public class FlatBuilder

@@ -35,6 +35,8 @@ namespace FalseParadise
         [SerializeField] float attackDamage = 10f;
         [SerializeField] float attackWindup = 0.4f;
         [SerializeField] float attackCooldown = 1.4f;
+        [Tooltip("Без NavMeshAgent держаться земли на неровном полу (рельеф пещеры)")]
+        [SerializeField] bool snapToGround = true;
 
         [Header("Иллюзия")]
         [SerializeField] IllusionVisual illusion;
@@ -68,11 +70,17 @@ namespace FalseParadise
         float attackTimer;     // > 0: идёт замах
         float nextAttackTime;
         float currentSpeed;
+        readonly RaycastHit[] groundHits = new RaycastHit[8];
+        readonly RaycastHit[] moveHits = new RaycastHit[8];
+        CapsuleCollider body;
+        const float StepHeight = 0.35f; // кочки ниже этого не мешают идти (их обрабатывает SnapToGround)
+        const float Skin = 0.03f;
 
         void Awake()
         {
             health = GetComponent<Health>();
             agent = GetComponent<NavMeshAgent>();
+            body = GetComponent<CapsuleCollider>();
             if (agent != null) agent.speed = moveSpeed;
             if (illusion == null) illusion = GetComponentInChildren<IllusionVisual>(true);
             // Аниматоры обеих моделей (иллюзия и правда), чтобы состояние совпадало при переключении Ока.
@@ -107,7 +115,88 @@ namespace FalseParadise
                 }
             }
 
+            if (snapToGround && agent == null && State != EnemyState.Dead) SnapToGround();
             SyncAnimators();
+        }
+
+        void SnapToGround()
+        {
+            Vector3 origin = transform.position + Vector3.up * 1.5f;
+            int n = Physics.RaycastNonAlloc(origin, Vector3.down, groundHits, 4f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            float groundY = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                var h = groundHits[i];
+                if (h.collider.transform.IsChildOf(transform)) continue;
+                if (player != null && h.collider.transform.IsChildOf(player)) continue;
+                if (h.distance >= best) continue;
+                best = h.distance;
+                groundY = h.point.y;
+            }
+            if (best == float.MaxValue) return;
+            var p = transform.position;
+            p.y = Mathf.MoveTowards(p.y, groundY, 8f * Time.deltaTime);
+            transform.position = p;
+        }
+
+        /// <summary>
+        /// Горизонтальное движение без NavMesh: капсула проверяет стены, камни и прочие препятствия
+        /// и скользит вдоль них, а не проходит насквозь. Возвращает фактическое смещение.
+        /// </summary>
+        Vector3 MoveWithCollisions(Vector3 delta)
+        {
+            delta.y = 0f;
+            Vector3 total = Vector3.zero;
+            for (int iter = 0; iter < 2 && delta.sqrMagnitude > 1e-8f; iter++)
+            {
+                float dist = delta.magnitude;
+                Vector3 dir = delta / dist;
+                if (!CastBody(dir, dist + Skin, out var hit))
+                {
+                    total += delta;
+                    transform.position += delta;
+                    break;
+                }
+                float allowed = Mathf.Max(0f, hit.distance - Skin);
+                Vector3 step = dir * allowed;
+                total += step;
+                transform.position += step;
+                // Остаток пути — вдоль препятствия (только по горизонтали)
+                Vector3 n = hit.normal; n.y = 0f;
+                if (n.sqrMagnitude < 1e-6f) break;
+                n.Normalize();
+                Vector3 rest = dir * (dist - allowed);
+                delta = rest - n * Vector3.Dot(rest, n);
+            }
+            return total;
+        }
+
+        bool CastBody(Vector3 dir, float dist, out RaycastHit best)
+        {
+            float radius = body != null ? body.radius * 0.9f : 0.4f;
+            float height = body != null ? body.height : 1.6f;
+            Vector3 center = body != null ? transform.TransformPoint(body.center) : transform.position + Vector3.up * 0.8f;
+            float half = Mathf.Max(0f, height * 0.5f - radius);
+            Vector3 bottom = center - Vector3.up * half;
+            Vector3 top = center + Vector3.up * half;
+            // Нижняя сфера поднята на высоту шага, чтобы неровный пол не считался стеной
+            float lift = Mathf.Min(StepHeight, top.y - bottom.y);
+            bottom += Vector3.up * lift;
+
+            int n = Physics.CapsuleCastNonAlloc(bottom, top, radius, dir, moveHits, dist, ~0, QueryTriggerInteraction.Ignore);
+            best = default;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                var h = moveHits[i];
+                if (h.collider.transform.IsChildOf(transform)) continue;
+                if (player != null && h.collider.transform.IsChildOf(player)) continue; // до игрока держит attackRange
+                if (h.normal.y > 0.7f) continue;        // пологий склон — по нему можно идти
+                if (h.distance <= 0f) continue;          // уже внутри (застрял) — не блокируем, выйдет сам
+                if (h.distance < bestDist) { bestDist = h.distance; best = h; }
+            }
+            return bestDist < float.MaxValue;
         }
 
         float DistanceToPlayer() => Vector3.Distance(Flat(transform.position), Flat(player.position));
@@ -152,8 +241,8 @@ namespace FalseParadise
             else
             {
                 FacePlayer();
-                transform.position += transform.forward * (moveSpeed * Time.deltaTime);
-                currentSpeed = moveSpeed;
+                Vector3 moved = MoveWithCollisions(transform.forward * (moveSpeed * Time.deltaTime));
+                currentSpeed = Time.deltaTime > 0f ? moved.magnitude / Time.deltaTime : 0f;
             }
         }
 
@@ -237,6 +326,13 @@ namespace FalseParadise
             health.Invulnerable = true;
             attackTimer = 0f;
             StopMoving();
+        }
+
+        /// <summary>Сдаться без боя (огр-вождь опускает оружие): сразу выбор «Пощадить / Добить».</summary>
+        public void Surrender()
+        {
+            if (State == EnemyState.Dead || State == EnemyState.Spared || State == EnemyState.Kneel) return;
+            EnterKneel();
         }
 
         // IInteractable: пощада на E, только пока враг на коленях.

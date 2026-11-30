@@ -25,7 +25,7 @@ namespace FalseParadise
 
         static readonly int SwingHash = Animator.StringToHash("Swing");
 
-        /// <summary>Удар начался (для анимации оружия в руке).</summary>
+        /// <summary>Взмах оружием (для анимации руки от первого лица).</summary>
         public event System.Action Swung;
 
         FirstPersonController controller;

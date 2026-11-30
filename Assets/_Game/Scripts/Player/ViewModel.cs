@@ -1,59 +1,64 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace FalseParadise
 {
     /// <summary>
-    /// Оружие в руке от первого лица: покачивание при ходьбе, инерция от мыши, взмах при ударе.
-    /// Повесить на объект-ребёнок камеры, в котором лежит модель руки с кинжалом.
+    /// Рука с кинжалом внизу кадра: инерция за мышью, покачивание при шаге,
+    /// процедурный взмах при атаке (событие PlayerMelee.Swung). Висит на дочернем объекте камеры.
     /// </summary>
     public class ViewModel : MonoBehaviour
     {
-        [SerializeField] float bobAmount = 0.025f;
-        [SerializeField] float bobSpeed = 9f;
-        [SerializeField] float swayAmount = 0.02f;
-        [SerializeField] float swingDuration = 0.28f;
+        [SerializeField] FirstPersonController controller;
+        [SerializeField] PlayerMelee melee;
+        [SerializeField] float swayAmount = 0.0022f;
+        [SerializeField] float swayMax = 0.07f;
+        [SerializeField] float swaySmooth = 6.5f;
+        [SerializeField] float bobAmount = 0.022f;
+        [SerializeField] float swingTime = 0.3f;
 
-        FirstPersonController controller;
-        PlayerMelee melee;
         Vector3 basePos;
         Quaternion baseRot;
-        float bobT;
+        Vector2 sway;
+        float bobPhase;
         float swingT = 1f;
-        Vector3 sway;
 
         void Awake()
         {
             basePos = transform.localPosition;
             baseRot = transform.localRotation;
-            controller = GetComponentInParent<FirstPersonController>();
-            melee = GetComponentInParent<PlayerMelee>();
-            if (melee != null) melee.Swung += () => swingT = 0f;
+            if (controller == null) controller = GetComponentInParent<FirstPersonController>();
+            if (melee == null) melee = GetComponentInParent<PlayerMelee>();
         }
 
-        void Update()
+        void OnEnable() { if (melee != null) melee.Swung += OnSwing; }
+        void OnDisable() { if (melee != null) melee.Swung -= OnSwing; }
+
+        void OnSwing() => swingT = 0f;
+
+        void LateUpdate()
         {
+            float dt = Time.deltaTime;
+
+            Vector2 md = Vector2.zero;
+            if (Mouse.current != null && Cursor.lockState == CursorLockMode.Locked)
+                md = Mouse.current.delta.ReadValue();
+            var target = Vector2.ClampMagnitude(md * swayAmount, swayMax);
+            sway = Vector2.Lerp(sway, target, 1f - Mathf.Exp(-swaySmooth * dt));
+
             float move = controller != null ? controller.MoveAmount : 0f;
-            bobT += Time.deltaTime * bobSpeed * Mathf.Max(0.15f, move);
-            Vector3 bob = new Vector3(Mathf.Cos(bobT) * bobAmount, Mathf.Abs(Mathf.Sin(bobT)) * bobAmount, 0f) * Mathf.Max(0.2f, move);
+            bobPhase += dt * 8f * move;
+            var bob = new Vector3(Mathf.Cos(bobPhase) * bobAmount, -Mathf.Abs(Mathf.Sin(bobPhase)) * bobAmount, 0f) * move;
 
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            Vector2 d = mouse != null && Cursor.lockState == CursorLockMode.Locked ? mouse.delta.ReadValue() : Vector2.zero;
-            sway = Vector3.Lerp(sway, new Vector3(-d.x, -d.y, 0f) * swayAmount * 0.02f, Time.deltaTime * 8f);
+            swingT = Mathf.Min(1f, swingT + dt / Mathf.Max(0.05f, swingTime));
+            float s = Mathf.Sin(swingT * Mathf.PI);               // 0 → 1 → 0
+            float lunge = Mathf.Sin(Mathf.Min(1f, swingT * 1.6f) * Mathf.PI);
+            var swingPos = new Vector3(-0.2f * s, 0.06f * s, 0.16f * lunge);
+            var swingRot = Quaternion.Euler(-35f * s, -40f * s, -25f * s);
 
-            // Взмах: замах вверх-вправо, затем удар вниз-влево
-            Quaternion swingRot = Quaternion.identity;
-            Vector3 swingPos = Vector3.zero;
-            if (swingT < 1f)
-            {
-                swingT = Mathf.Min(1f, swingT + Time.deltaTime / swingDuration);
-                float k = Mathf.Sin(swingT * Mathf.PI);
-                float slash = swingT < 0.35f ? swingT / 0.35f : 1f - (swingT - 0.35f) / 0.65f;
-                swingRot = Quaternion.Euler(-55f * slash, -35f * slash, 25f * k);
-                swingPos = new Vector3(-0.12f * k, 0.05f * slash, 0.18f * k);
-            }
-
-            transform.localPosition = basePos + bob + sway + swingPos;
-            transform.localRotation = baseRot * swingRot;
+            transform.localPosition = basePos + new Vector3(-sway.x, -sway.y, 0f) + bob + swingPos;
+            float bobRoll = Mathf.Sin(bobPhase) * 2.2f * move; // лёгкий крен в такт шагу
+            transform.localRotation = baseRot * Quaternion.Euler(sway.y * 70f, -sway.x * 70f, sway.x * 35f + bobRoll) * swingRot;
         }
     }
 }
