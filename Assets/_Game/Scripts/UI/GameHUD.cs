@@ -193,7 +193,7 @@ namespace FalseParadise
                 var r = new Rect(w - 380, 10, 370, 230);
                 GUI.Box(r, GUIContent.none);
                 float y = r.y + 6;
-                GUI.Label(new Rect(r.x + 8, y, r.width, 20), $"Милосердие: {MercyCounter.Score} / порог {MercyCounter.Threshold}", small); y += 20;
+                GUI.Label(new Rect(r.x + 8, y, r.width, 20), $"Милосердие: {MercyCounter.Score}  (Б ≥ {MercyCounter.ThresholdPrisoner}, А ≥ {MercyCounter.ThresholdHome} + огр)", small); y += 20;
                 GUI.Label(new Rect(r.x + 8, y, r.width, 20), $"Пощажено: {MercyCounter.SparedCount}   Убито: {MercyCounter.KilledCount}", small); y += 20;
                 GUI.Label(new Rect(r.x + 8, y, r.width, 20), $"Огр-вождь пощажён: {MercyCounter.OgreChiefSpared}   Концовка: {MercyCounter.GetEnding()}", small); y += 26;
                 foreach (var line in log)

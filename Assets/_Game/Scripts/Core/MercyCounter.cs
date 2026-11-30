@@ -6,18 +6,19 @@ namespace FalseParadise
 {
     public enum Ending
     {
-        A_AllRescued, // Огр-вождь пощажён и набран порог: никто не попадает под гипноз
-        B_TwoLost     // двое друзей остаются у богини
+        A_Home,       // высокое милосердие: спасён, вернулся домой, печать цела
+        B_Prisoner,   // среднее: спасён, но ранен и заперт в этом мире, печать сломана
+        C_HerBlade    // низкое: порабощён богиней, печать сломана
     }
 
     /// <summary>
-    /// Скрытый счётчик милосердия (docs/STORY.md, раздел 8).
+    /// Скрытый счётчик милосердия (docs/STORY.md, раздел 6).
     /// Каждое действие засчитывается один раз (по id), поэтому нафармить нельзя.
     ///
-    /// Расчёт под 5 обычных врагов, 4 предмета и 1 диалог через Око:
-    ///   максимум = 5×2 + 4 + 1 + 3 (огр) = 18, порог концовки А = 9 и огр пощажён.
-    ///   Убил всех, но пощадил огра и всё осмотрел: 3 + 4 + 1 = 8 → концовка Б.
-    ///   Пощадил 3 врагов и огра: 6 + 3 = 9 → концовка А.
+    /// Под 5 обычных врагов, 4 предмета и 1 диалог через Око: максимум 5×2 + 4 + 1 + 3 = 18.
+    ///   А: огр-вождь пощажён и не меньше 13 очков.
+    ///   Б: не меньше 8 очков.
+    ///   В: меньше 8.
     /// </summary>
     public static class MercyCounter
     {
@@ -28,8 +29,12 @@ namespace FalseParadise
         public const int PointsNpcTalk = 1;
         public const int PointsOgreChief = 3;
 
-        /// <summary>Порог для концовки А. Подстраиваем на плейтесте.</summary>
-        public static int Threshold = 9;
+        /// <summary>Пороги концовок. Подстраиваем на плейтесте.</summary>
+        public static int ThresholdHome = 13;
+        public static int ThresholdPrisoner = 8;
+
+        /// <summary>Печать мира цела только в концовке А.</summary>
+        public static bool SealIntact => GetEnding() == Ending.A_Home;
 
         public static int Score { get; private set; }
         public static bool OgreChiefSpared { get; private set; }
@@ -42,7 +47,9 @@ namespace FalseParadise
 
         public static Ending GetEnding()
         {
-            return OgreChiefSpared && Score >= Threshold ? Ending.A_AllRescued : Ending.B_TwoLost;
+            if (OgreChiefSpared && Score >= ThresholdHome) return Ending.A_Home;
+            if (Score >= ThresholdPrisoner) return Ending.B_Prisoner;
+            return Ending.C_HerBlade;
         }
 
         public static void Reset()
