@@ -799,8 +799,8 @@ namespace FalseParadise.EditorTools
                 {
                     float len = 1.5f + (float)r.NextDouble() * 4.5f;
                     float rad = 0.35f + (float)r.NextDouble() * 0.6f;
-                    var m = Matrix4x4.TRS(lip + Vector3.up * 0.4f, Quaternion.Euler(180f + (float)r.NextDouble() * 14f - 7f, (float)r.NextDouble() * 360f, 0f), Vector3.one);
-                    fangs.Lathe(0, m, new[] { 0f, len * 0.45f, len }, new[] { rad, rad * 0.45f, 0f }, 5, r, 0.2f);
+                    var m = Matrix4x4.TRS(lip + Vector3.up * 0.9f, Quaternion.Euler(180f + (float)r.NextDouble() * 10f - 5f, (float)r.NextDouble() * 360f, 0f), Vector3.one);
+                    fangs.Lathe(0, m, new[] { 0f, len * 0.45f, len }, new[] { rad, rad * 0.45f, 0f }, 5, r, 0.12f, true);
                 }
                 if (r.NextDouble() < 0.55)
                 {
@@ -820,14 +820,17 @@ namespace FalseParadise.EditorTools
             var fgo = Z.MeshObject(name + "_Fangs", parent, Register(fangs.ToMesh("Z2_" + name + "_Fangs")), new[] { mCavernVault, mLeafDark }, false);
             GameObjectUtility.SetStaticEditorFlags(fgo, StaticEditorFlags.BatchingStatic);
 
-            // Глыбы на кромке горловины — рваный силуэт на фоне неба
+            // Глыбы на кромке горловины — рваный силуэт на фоне неба. Замкнутые (с дном), почти без наклона
+            // и наполовину утоплены в скалу: иначе снизу видны отдельные «рваные» грани, висящие в воздухе.
             var boulders = new LowPolyMesh(1);
             for (int i = 0; i < N; i += 2)
             {
                 var top = ring[R - 1, i];
-                float sz = 2f + (float)r.NextDouble() * 4f;
-                var m = Matrix4x4.TRS(top + Vector3.up * sz * 0.25f, Quaternion.Euler((float)r.NextDouble() * 30f, (float)r.NextDouble() * 360f, (float)r.NextDouble() * 30f), Vector3.one);
-                boulders.Lathe(0, m, new[] { 0f, sz * 0.5f, sz }, new[] { sz * 0.55f, sz * 0.45f, 0f }, 5, r, 0.3f);
+                var outward = new Vector3(top.x - c.x, 0f, top.z - c.y).normalized;
+                float sz = 2.5f + (float)r.NextDouble() * 3.5f;
+                var m = Matrix4x4.TRS(top + outward * sz * 0.35f - Vector3.up * sz * 0.45f,
+                    Quaternion.Euler((float)r.NextDouble() * 10f - 5f, (float)r.NextDouble() * 360f, (float)r.NextDouble() * 10f - 5f), Vector3.one);
+                boulders.Lathe(0, m, new[] { 0f, sz * 0.45f, sz * 0.85f, sz }, new[] { sz * 0.7f, sz * 0.62f, sz * 0.35f, sz * 0.12f }, 6, r, 0.12f, true);
             }
             var bgo = Z.MeshObject(name + "_Boulders", parent, Register(boulders.ToMesh("Z2_" + name + "_Boulders")), new[] { mRockDark }, false);
             GameObjectUtility.SetStaticEditorFlags(bgo, StaticEditorFlags.BatchingStatic);
