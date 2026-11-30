@@ -78,11 +78,9 @@ namespace FalseParadise.EditorTools
         static readonly Vector2 SmithPos = new Vector2(16f, -8.5f);
         static readonly Vector2 ChiefPos = new Vector2(44f, 87f);
         static readonly Vector2 SonPos = new Vector2(45.5f, 90.5f);
-
-        // Подземелье: лавовая расселина между деревней и крепостью, шахта к дневному свету над лестницей
-        const float LavaY = -3f;
-        static readonly Vector2 ShaftC = new Vector2(93f, 88f);
-        const float ShaftR = 4.5f;
+        static readonly Vector2 RiftC = new Vector2(30f, 36f); // огромный пролом в своде пещеры над деревней и крепостью
+        static readonly Vector2 StairRiftC = new Vector2(82f, 88f); // пролом над Лестницей к свету
+        static readonly Quaternion SunRot = Quaternion.Euler(34f, 218f, 0f); // лучи заката льются сквозь пролом в деревню
 
         const float MinX = -44f, MaxX = 104f, MinZ = -48f, MaxZ = 116f;
         const float Cell = 2f;
@@ -249,13 +247,12 @@ namespace FalseParadise.EditorTools
         static readonly List<Vector2> reserved = new List<Vector2>();
         static System.Random rng;
 
-        static Material mGround, mPath, mCliff, mCliffHigh, mFlag, mRock, mRockDark, mBlock;
+        static Material mGround, mPath, mCliff, mCliffHigh, mFlag, mRock, mRockDark, mBlock, mCavernVault;
         static Material mWood, mWoodDark, mPlank, mThatch, mIron, mDark, mWindow, mFlame;
         static Material mClothRed, mClothBone, mBone, mClothGreen, mClothOchre, mClothBlue, mClothWhite;
         static Material mLeaf, mLeafDark, mBark, mGrass, mCabbage, mPumpkin, mFlower, mThorn, mSoil, mGold;
         static Material mOgreSkin, mOgreSkinTrue, mOgreEyes, mOgreEyesTrue, mHide, mTunic, mApron;
-        static Material mSkin, mSleeve, mSteel, gStair, gDaylight, gGlowworm, gCeilEmbers;
-        static Material mLavaLie, mLavaTrue, mMushStalk, mMushCap, mMushGill;
+        static Material mSkin, mSleeve, mSteel, mSkyLie, mSkyTrue, gSunLie, gSunTrue, gStair, gRiftLie, gRiftTrue;
         static Material pFire, pSmoke, pEmbers, pDust, pHaze, pGold;
 
         [MenuItem("False Paradise/Old/Build Zone 2 (lava cave, old)")]
@@ -281,16 +278,15 @@ namespace FalseParadise.EditorTools
                 var world = new GameObject("Zone2_OgreVillage").transform;
                 ReserveSpots();
 
-                EditorUtility.DisplayProgressBar("Zone 2", "Рельеф пещеры, свод, расселина", 0.15f);
+                EditorUtility.DisplayProgressBar("Zone 2", "Рельеф подземного грота и свод", 0.15f);
                 BuildTerrain(world);
-                BuildCeiling(world);
-                BuildBounds(world);
-                var lavaKey = BuildLava(world);
+                BuildCavernVault(world);
 
                 EditorUtility.DisplayProgressBar("Zone 2", "Хижины, кузница, огороды", 0.35f);
                 BuildHuts(world);
                 BuildForge(world);
                 BuildGardens(world);
+                BuildCobblePath(world);
                 BuildVillageProps(world);
 
                 EditorUtility.DisplayProgressBar("Zone 2", "Крепость вождя", 0.55f);
@@ -337,6 +333,7 @@ namespace FalseParadise.EditorTools
             mRock = Lit("Z2_Rock", new Color(0.66f, 0.58f, 0.5f));
             mRockDark = Lit("Z2_RockDark", new Color(0.44f, 0.38f, 0.34f));
             mBlock = Lit("Z2_Block", new Color(0.7f, 0.62f, 0.54f));
+            mCavernVault = Lit("Z2_CavernVault", new Color(0.36f, 0.33f, 0.44f), 0f, 0.12f);
             TextureKit.Apply(mGround, ground, 0.55f, 1f);
             TextureKit.Apply(mPath, rock, 2.5f, 0.7f);
             TextureKit.Apply(mCliff, rock, 0.8f, 1.3f);
@@ -345,6 +342,7 @@ namespace FalseParadise.EditorTools
             TextureKit.Apply(mRock, rock, 1.8f, 1.2f);
             TextureKit.Apply(mRockDark, rock, 1.8f, 1.2f);
             TextureKit.Apply(mBlock, rock, 2.2f, 1.4f);
+            TextureKit.Apply(mCavernVault, rock, 0.35f, 1.35f);
 
             mWood = Lit("Z2_Wood", new Color(0.5f, 0.36f, 0.24f));
             mWoodDark = Lit("Z2_WoodDark", new Color(0.3f, 0.21f, 0.14f));
@@ -393,20 +391,13 @@ namespace FalseParadise.EditorTools
             mSleeve = Lit("Z2_HeroSleeve", new Color(0.3f, 0.26f, 0.32f));
             mSteel = Lit("Z2_Steel", new Color(0.42f, 0.44f, 0.48f), 0f, 0.45f, 0.7f);
 
-            gStair = ShaftMaterial("Z2_StairBeam", new Color(1f, 0.93f, 0.8f), 0.7f);
-            gDaylight = Glow("Z2_Daylight", new Color(0.9f, 0.95f, 1f), 3f);
-            gGlowworm = Glow("Z2_Glowworm", new Color(0.62f, 1f, 0.86f), 2.2f);
-            gCeilEmbers = Glow("Z2_CeilEmbers", new Color(1f, 0.25f, 0.08f), 1.8f);
-
-            // Лава: альбедо = карта свечения (корка тёмная, трещины горят). Глас — кровавая, Око — тёплое золото очага
-            var lava = TextureKit.Lava();
-            mLavaLie = LavaMat("Z2_LavaIllusion", lava, new Color(1f, 0.16f, 0.06f) * 5f);
-            mLavaTrue = LavaMat("Z2_LavaTruth", lava, new Color(1f, 0.62f, 0.3f) * 4.2f);
-            mMushStalk = Lit("Z2_MushStalk", new Color(0.74f, 0.68f, 0.6f), 0f, 0.25f);
-            TextureKit.Apply(mMushStalk, rock, 2.5f, 0.6f);
-            mMushCap = Lit("Z2_MushCap", new Color(0.46f, 0.28f, 0.3f), 0f, 0.35f);
-            TextureKit.Apply(mMushCap, rock, 1.5f, 0.8f);
-            mMushGill = Lit("Z2_MushGill", new Color(0.7f, 0.42f, 0.26f), 0.22f, 0.2f);
+            mSkyLie = SkyMat("Z2_SkyIllusion");
+            mSkyTrue = SkyMat("Z2_SkyTruth");
+            gSunLie = Glow("Z2_SunIllusion", Color.white, 1.2f);
+            gSunTrue = Glow("Z2_SunTruth", Color.white, 1.4f);
+            gStair = Glow("Z2_StairBeam", new Color(1f, 0.85f, 0.55f), 0.5f);
+            gRiftLie = Glow("Z2_RiftBeamLie", new Color(0.95f, 0.24f, 0.10f), 0.28f);
+            gRiftTrue = Glow("Z2_RiftBeamTrue", new Color(1f, 0.72f, 0.38f), 0.32f);
 
             pFire = Soft("Z2_Fire", new Color(1f, 0.45f, 0.12f), 2.2f, true, 1.4f);
             pSmoke = Soft("Z2_Smoke", new Color(0.4f, 0.36f, 0.34f, 0.12f), 1f, false, 2.6f);
@@ -631,225 +622,157 @@ namespace FalseParadise.EditorTools
             return new Vector3(-dx, 2f * e, -dz).normalized;
         }
 
-        // ---------------------------------------------------------------- свод пещеры
+        // ---------------------------------------------------------------- подземный свод, пролом и арка
 
-        /// <summary>
-        /// Свод над деревней, расселиной и крепостью; сталактиты; на своде — светлячки (правда, Око) или
-        /// тлеющие багровые искры (иллюзия); шахта к дневному свету над лестницей.
-        /// </summary>
-        static void BuildCeiling(Transform world)
+        static float CavernCeilingH(float x, float z)
         {
-            var root = new GameObject("Ceiling").transform;
+            // Высокий величественный свод над деревней (~27..35 м) и крепостью (~34 м), ниже во входном тоннеле (~10 м)
+            float d = Sdf(x, z);
+            float entryT = 1f - Smooth(6f, 22f, Vector2.Distance(new Vector2(x, z), new Vector2(-22f, 3f)));
+            float fortT = 1f - Smooth(18f, 36f, Vector2.Distance(new Vector2(x, z), Fortress.c));
+            float baseH = Mathf.Lerp(26f, 35f, fortT);
+            baseH = Mathf.Lerp(baseH, 10.5f, entryT);
+            float dome = d < 0f ? baseH + 7f * Smooth(0f, 26f, -d) : baseH - d * 1.15f;
+            dome += (Noise(x, z, 0.055f, 2510f) - 0.5f) * 7f + (Noise(x, z, 0.16f, 2790f) - 0.5f) * 2.5f;
+            return FloorH(x, z) + Mathf.Max(-2f, dome);
+        }
+
+        /// <summary>Огромный пролом к поверхности над крепостью и деревней (&lt; 0 — открытое небо).</summary>
+        static float RiftSdf(float x, float z)
+        {
+            var dx = (x - RiftC.x) / 18f;
+            var dz = (z - RiftC.y) / 14f;
+            float r1 = (Mathf.Sqrt(dx * dx + dz * dz) - 1f) * 15f;
+            float r2 = Vector2.Distance(new Vector2(x, z), StairRiftC) - 13f;
+            return Mathf.Min(r1, r2) + (Noise(x, z, 0.12f, 3150f) - 0.5f) * 5.5f;
+        }
+
+        static void BuildCavernVault(Transform world)
+        {
+            var root = new GameObject("CavernVault").transform;
             root.SetParent(world, false);
-            int nx = Mathf.RoundToInt((MaxX - MinX) / Cell) + 1;
-            int nz = Mathf.RoundToInt((MaxZ - MinZ) / Cell) + 1;
+
+            // Гранёный каменный свод пещеры с огромным проломом к закатному небу
+            const float step = 4f;
+            int nx = Mathf.RoundToInt((MaxX - MinX) / step) + 1;
+            int nz = Mathf.RoundToInt((MaxZ - MinZ) / step) + 1;
             var pos = new Vector3[nx, nz];
-            var cs = new float[nx, nz];
-            var hs = new float[nx, nz];
+            var rift = new float[nx, nz];
             for (int ix = 0; ix < nx; ix++)
             for (int iz = 0; iz < nz; iz++)
             {
-                float x = MinX + ix * Cell + (Hash(ix, iz, 4) - 0.5f) * Cell * 0.7f;
-                float z = MinZ + iz * Cell + (Hash(ix, iz, 5) - 0.5f) * Cell * 0.7f;
-                pos[ix, iz] = new Vector3(x, CeilingH(x, z), z);
-                cs[ix, iz] = CeilSdf(x, z);
-                hs[ix, iz] = ShaftSdf(x, z);
+                float x = MinX + ix * step + (Hash(ix, iz, 41) - 0.5f) * step * 0.55f;
+                float z = MinZ + iz * step + (Hash(ix, iz, 42) - 0.5f) * step * 0.55f;
+                pos[ix, iz] = new Vector3(x, CavernCeilingH(x, z), z);
+                rift[ix, iz] = RiftSdf(x, z);
             }
-            var mats = new[] { mCliffHigh, mRockDark };
-            var chunks = new Dictionary<Vector2Int, LowPolyMesh>();
+
+            var lp = new LowPolyMesh(2); // 0 свод, 1 тёмный камень
             for (int ix = 0; ix < nx - 1; ix++)
             for (int iz = 0; iz < nz - 1; iz++)
             {
-                float minD = Mathf.Min(Mathf.Min(cs[ix, iz], cs[ix + 1, iz]), Mathf.Min(cs[ix, iz + 1], cs[ix + 1, iz + 1]));
-                if (minD > 7f) continue;
-                float minHole = Mathf.Min(Mathf.Min(hs[ix, iz], hs[ix + 1, iz]), Mathf.Min(hs[ix, iz + 1], hs[ix + 1, iz + 1]));
-                if (minHole < 1.2f) continue; // шахта: край прячет юбка трубы
-                var key = new Vector2Int(ix / ChunkCells, iz / ChunkCells);
-                if (!chunks.TryGetValue(key, out var lp)) chunks[key] = lp = new LowPolyMesh(mats.Length);
-                int sub = Hash(ix, iz, 6) < 0.3f ? 1 : 0;
-                var p00 = pos[ix, iz]; var p10 = pos[ix + 1, iz]; var p01 = pos[ix, iz + 1]; var p11 = pos[ix + 1, iz + 1];
-                if (Hash(ix, iz, 7) < 0.5f) { lp.Tri(sub, p00, p01, p11, Vector3.down); lp.Tri(sub, p00, p11, p10, Vector3.down); }
-                else { lp.Tri(sub, p00, p01, p10, Vector3.down); lp.Tri(sub, p10, p01, p11, Vector3.down); }
+                float minR = Mathf.Min(Mathf.Min(rift[ix, iz], rift[ix + 1, iz]), Mathf.Min(rift[ix, iz + 1], rift[ix + 1, iz + 1]));
+                if (minR < 0f) continue; // пролом к закатному небу!
+                var p00 = pos[ix, iz]; var p10 = pos[ix + 1, iz];
+                var p01 = pos[ix, iz + 1]; var p11 = pos[ix + 1, iz + 1];
+                int sub = Hash(ix, iz, 43) < 0.35f ? 1 : 0;
+                lp.Tri(sub, p00, p11, p01, Vector3.down);
+                lp.Tri(sub, p00, p10, p11, Vector3.down);
             }
-            foreach (var kv in chunks)
-            {
-                var go = Z.MeshObject($"Vault_{kv.Key.x}_{kv.Key.y}", root, Register(kv.Value.ToMesh($"Z2_Vault_{kv.Key.x}_{kv.Key.y}")), mats, true); // коллайдер: не вылезти над сводом
-                go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-                GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
-            }
+            var vaultGo = Z.MeshObject("Vault", root, Register(lp.ToMesh("Z2_CavernVault")), new[] { mCavernVault, mRockDark }, false);
+            vaultGo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.TwoSided;
+            GameObjectUtility.SetStaticEditorFlags(vaultGo, StaticEditorFlags.BatchingStatic);
 
-            // Сталактиты группами
-            var st = new LowPolyMesh(2);
-            var r = new System.Random(77);
-            float Rr(float a, float b) => a + (float)r.NextDouble() * (b - a);
-            for (int i = 0; i < 260; i++)
+            // Гигантские свисающие сталактиты по своду и вокруг пролома
+            var stal = new LowPolyMesh(1);
+            var srng = new System.Random(505);
+            for (int i = 0; i < 65; i++)
             {
-                float x = Rr(MinX, MaxX), z = Rr(MinZ, MaxZ);
-                if (CeilSdf(x, z) > -2f || ShaftSdf(x, z) < 4f) continue;
-                int n = r.Next(2, 5);
-                for (int k = 0; k < n; k++)
-                {
-                    float sx = x + Rr(-1.5f, 1.5f), sz = z + Rr(-1.5f, 1.5f);
-                    float len = Rr(1.2f, 5.5f) * (k == 0 ? 1.3f : 1f), w = len * Rr(0.14f, 0.22f);
-                    var m = Matrix4x4.TRS(new Vector3(sx, CeilingH(sx, sz) + 0.6f, sz), Quaternion.Euler(180f + Rr(-6f, 6f), Rr(0f, 360f), Rr(-6f, 6f)), Vector3.one);
-                    st.Lathe(Rr(0f, 1f) < 0.6f ? 0 : 1, m, new[] { 0f, len * 0.3f, len * 0.65f, len + 0.6f }, new[] { w, w * 0.68f, w * 0.33f, 0f }, r.Next(5, 8), r, 0.18f, false, 0.3f);
-                }
+                float x = Mathf.Lerp(-20f, 80f, (float)srng.NextDouble());
+                float z = Mathf.Lerp(-28f, 92f, (float)srng.NextDouble());
+                float rd = RiftSdf(x, z);
+                if (rd < 1.2f) continue; // не перекрывать сам пролом
+                float cy = CavernCeilingH(x, z);
+                float fy = Height(x, z);
+                if (cy - fy < 12f) continue;
+                bool nearRift = rd < 11f;
+                float len = nearRift ? (5.5f + (float)srng.NextDouble() * 6.5f) : (3.5f + (float)srng.NextDouble() * 5.5f);
+                float rad = len * (0.14f + (float)srng.NextDouble() * 0.08f);
+                var m = Matrix4x4.TRS(new Vector3(x, cy + 0.8f, z), Quaternion.Euler(180f, (float)srng.NextDouble() * 360f, 0f), Vector3.one);
+                stal.Lathe(0, m, new[] { 0f, len * 0.35f, len * 0.72f, len }, new[] { rad, rad * 0.65f, rad * 0.28f, 0f }, 6, srng, 0.16f);
             }
-            var sgo = Z.MeshObject("Stalactites", root, Register(st.ToMesh("Z2_Stalactites")), new[] { mCliffHigh, mRockDark }, false);
-            sgo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            var stalGo = Z.MeshObject("Stalactites", root, Register(stal.ToMesh("Z2_Stalactites")), new[] { mCavernVault }, false);
+            GameObjectUtility.SetStaticEditorFlags(stalGo, StaticEditorFlags.BatchingStatic);
 
-            // Свечение на своде: правда — светлячки скоплениями, иллюзия — редкие тлеющие багровые искры
-            var tru = new GlowPointsMesh();
-            var lie = new GlowPointsMesh();
-            for (int i = 0; i < 5200 && tru.Count < 16000; i++)
+            // Монументальная древняя каменная арка в глубине пещеры за костром (как на концепт-арте)
+            var archLp = new LowPolyMesh(1);
+            var archCenter = Ground(new Vector2(56f, 6f), -0.5f);
+            var archRot = Quaternion.LookRotation(Flat(FirePos - new Vector2(56f, 6f)));
+            var am = Matrix4x4.TRS(archCenter, archRot, Vector3.one);
+            const float archSpan = 13f;
+            const float archPillarH = 11f;
+            for (int s = -1; s <= 1; s += 2)
+                archLp.Box(0, am, new Vector3(s * archSpan, archPillarH * 0.5f, 0f), new Vector3(3.2f, archPillarH, 3.6f));
+            const int segs = 13;
+            for (int k = 0; k < segs; k++)
             {
-                float x = Rr(MinX, MaxX), z = Rr(MinZ, MaxZ);
-                if (CeilSdf(x, z) > -1.5f || ShaftSdf(x, z) < 3f) continue;
-                if (Noise(x, z, 0.07f, 3700f) < 0.46f) continue;
-                var q = new Vector3(x, CeilingH(x, z) - 0.25f, z);
-                float b = Mathf.Pow(Rr(0f, 1f), 2f);
-                tru.PointFlat(q, 0.07f + b * 0.12f, new Color(0.55f, 1f, 0.85f) * (0.35f + b * 0.8f), Rr(0f, 360f));
-                if (r.Next(5) == 0) lie.PointFlat(q, 0.06f + b * 0.1f, new Color(1f, 0.22f, 0.06f) * (0.3f + b * 0.6f), Rr(0f, 360f));
+                float a = Mathf.Lerp(Mathf.PI, 0f, (k + 0.5f) / segs);
+                var bp = new Vector3(Mathf.Cos(a) * archSpan, archPillarH + Mathf.Sin(a) * (archSpan * 0.85f), 0f);
+                float deg = (a - Mathf.PI * 0.5f) * Mathf.Rad2Deg;
+                archLp.Box(0, am * Matrix4x4.TRS(bp, Quaternion.Euler(0f, 0f, deg), Vector3.one), Vector3.zero, new Vector3(3.4f, 2.8f, 3.4f));
             }
-            var glow = new GameObject("VaultGlow");
-            glow.transform.SetParent(root, false);
-            var lieGo = new GameObject("Illusion");
-            lieGo.transform.SetParent(glow.transform, false);
-            lieGo.AddComponent<MeshFilter>().sharedMesh = Register(lie.ToMesh("Z2_VaultEmbers"));
-            lieGo.AddComponent<MeshRenderer>().sharedMaterial = gCeilEmbers;
-            var truGo = new GameObject("Truth");
-            truGo.transform.SetParent(glow.transform, false);
-            truGo.AddComponent<MeshFilter>().sharedMesh = Register(tru.ToMesh("Z2_VaultGlowworms"));
-            truGo.AddComponent<MeshRenderer>().sharedMaterial = gGlowworm;
-            truGo.SetActive(false);
-            var iv = glow.AddComponent<IllusionVisual>();
-            SetRef(iv, "illusionModel", lieGo);
-            SetRef(iv, "truthModel", truGo);
+            var archGo = Z.MeshObject("AncientCavernArch", root, Register(archLp.ToMesh("Z2_AncientArch")), new[] { mBlock }, false);
+            GameObjectUtility.SetStaticEditorFlags(archGo, StaticEditorFlags.BatchingStatic);
 
-            // Шахта над лестницей: каменная труба вверх и юбка, закрывающая рваный край свода
-            var rim = new LowPolyMesh(2);
-            const int seg = 28;
-            float[] ringH = { -1.5f, 5f, 12f, 22f, 36f };
-            float[] ringR = { 0f, 0.4f, 1f, 1.8f, 2.8f };
-            var pts = new Vector3[ringH.Length + 1, seg];
-            var hc = new Vector3(ShaftC.x, 0f, ShaftC.y);
-            for (int j = 0; j < seg; j++)
-            {
-                float a = j * Mathf.PI * 2f / seg;
-                var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                float baseR = ShaftR + 0.6f + Rr(-0.5f, 0.5f);
-                var e = hc + dir * baseR;
-                float ceil = CeilingH(e.x, e.z);
-                var outer = hc + dir * (ShaftR + 4.5f);
-                pts[0, j] = new Vector3(outer.x, CeilingH(outer.x, outer.z) - 0.35f, outer.z);
-                for (int k = 0; k < ringH.Length; k++)
-                {
-                    var q = hc + dir * (baseR + ringR[k] + Rr(-0.4f, 0.4f));
-                    pts[k + 1, j] = new Vector3(q.x, ceil + ringH[k] + Rr(-0.3f, 0.3f), q.z);
-                }
-            }
-            for (int k = 0; k < ringH.Length; k++)
-            for (int j = 0; j < seg; j++)
-            {
-                int j1 = (j + 1) % seg;
-                var a = pts[k, j]; var b = pts[k, j1]; var c = pts[k + 1, j1]; var d = pts[k + 1, j];
-                var mid = (a + b + c + d) * 0.25f;
-                var outDir = k == 0 ? Vector3.down : (hc - new Vector3(mid.x, 0f, mid.z)).normalized;
-                int sub = Hash(j, k, 11) < 0.35f ? 1 : 0;
-                rim.Tri(sub, a, b, c, outDir);
-                rim.Tri(sub, a, c, d, outDir);
-            }
-            var rimGo = Z.MeshObject("Shaft", root, Register(rim.ToMesh("Z2_Shaft")), new[] { mCliffHigh, mRockDark }, false);
-            rimGo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            // Объёмные лучи света из пролома в своде (багровый в иллюзии / золотой закат в правде)
+            var fwd = SunRot * Vector3.forward;
+            var riftTop = new Vector3(RiftC.x, CavernCeilingH(RiftC.x, RiftC.y) + 6f, RiftC.y);
+            var shaftRoot = new GameObject("RiftSunbeams").transform;
+            shaftRoot.SetParent(root, false);
+            shaftRoot.position = riftTop;
+            shaftRoot.rotation = Quaternion.FromToRotation(Vector3.down, fwd);
+            var beamMesh = Register(Z.ShaftMesh("Z2_RiftBeam", 9f, 17f, 58f, 6, 0.24f));
+            var lieBeam = Z.MeshObject("Illusion", shaftRoot, beamMesh, new[] { gRiftLie }, false);
+            var truBeam = Z.MeshObject("Truth", shaftRoot, beamMesh, new[] { gRiftTrue }, false);
+            lieBeam.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            truBeam.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            truBeam.SetActive(false);
+            var biv = shaftRoot.gameObject.AddComponent<IllusionVisual>();
+            SetRef(biv, "illusionModel", lieBeam);
+            SetRef(biv, "truthModel", truBeam);
+
+            // Холодно-фиолетовая подсветка свода пещеры, чтобы сталактиты и арка красиво читались в полумраке
+            var vLight1 = Z.PointLight(root, "VaultColdFill_1", new Vector3(28f, 24f, 8f), new Color(0.50f, 0.45f, 0.72f), 55f, 42f);
+            vLight1.shadows = LightShadows.None;
+            var vLight2 = Z.PointLight(root, "VaultColdFill_2", new Vector3(44f, 26f, 55f), new Color(0.55f, 0.46f, 0.70f), 55f, 38f);
+            vLight2.shadows = LightShadows.None;
+            var riftWarm = Z.PointLight(root, "RiftSunsetGlow", new Vector3(RiftC.x, 18f, RiftC.y - 8f), new Color(1f, 0.65f, 0.34f), 46f, 36f);
+            riftWarm.shadows = LightShadows.None;
+            warmLights.Add(riftWarm);
         }
 
-        /// <summary>Небесный диск для шахты: яркий центр, мягкий край (UnlitGlow), виден с обеих сторон.</summary>
-        static Mesh SkyDisc(string name, float radius)
+        /// <summary>Выступающие плоские камни-булыжники вдоль главной тропы деревни.</summary>
+        static void BuildCobblePath(Transform world)
         {
-            var v = new List<Vector3> { Vector3.zero };
-            var c = new List<Color> { new Color(1f, 1f, 1f, 1f) };
-            var t = new List<int>();
-            const int seg = 32;
-            float[] rings = { 0.45f, 1f };
-            Color[] cols = { new Color(0.8f, 0.88f, 1f, 0.8f), new Color(0.6f, 0.75f, 1f, 0f) };
-            for (int k = 0; k < rings.Length; k++)
-            for (int i = 0; i < seg; i++)
-            {
-                float a = i * Mathf.PI * 2f / seg;
-                v.Add(new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * radius * rings[k]);
-                c.Add(cols[k]);
-            }
-            for (int i = 0; i < seg; i++)
-            {
-                int i1 = (i + 1) % seg;
-                t.AddRange(new[] { 0, 1 + i1, 1 + i, 0, 1 + i, 1 + i1 });
-                int a0 = 1 + i, a1 = 1 + i1, b0 = a0 + seg, b1 = a1 + seg;
-                t.AddRange(new[] { a0, a1, b1, a0, b1, b0, a0, b1, a1, a0, b0, b1 });
-            }
-            var mesh = new Mesh { name = name };
-            mesh.SetVertices(v);
-            mesh.SetColors(c);
-            mesh.SetTriangles(t, 0);
-            mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        // ---------------------------------------------------------------- лавовая расселина
-
-        /// <summary>
-        /// Расселина с лавой между деревней и крепостью (под естественным мостом дороги). Лава — двойной объект:
-        /// Глас — кровавая, Око — тёплое золото. Свет снизу на стены и свод, искры, жаркая дымка.
-        /// Возвращает главный свет лавы (TruthMood меняет его цвет как «солнце» зоны).
-        /// </summary>
-        static Light BuildLava(Transform world)
-        {
-            var root = new GameObject("LavaFissure").transform;
-            root.SetParent(world, false);
             var lp = new LowPolyMesh(1);
-            const float dx = 1.5f;
-            const int across = 8;
-            Vector3 P(float xx, float t)
+            var r = new System.Random(606);
+            Vector2[] pts = { new Vector2(-12f, 2f), new Vector2(4f, 1f), new Vector2(18f, 4f), new Vector2(28f, 4f), new Vector2(40f, 14f), new Vector2(44f, 30f) };
+            for (int s = 0; s < pts.Length - 1; s++)
             {
-                float zz = FissureZ(xx) + t * (FissureW(xx) + 1f);
-                return new Vector3(xx, LavaY + (Noise(xx, zz, 0.5f, 3800f) - 0.5f) * 0.25f, zz);
+                float dist = Vector2.Distance(pts[s], pts[s + 1]);
+                int count = Mathf.RoundToInt(dist * 1.6f);
+                for (int i = 0; i < count; i++)
+                {
+                    float t = i / (float)count;
+                    var p2 = Vector2.Lerp(pts[s], pts[s + 1], t) + new Vector2((float)(r.NextDouble() * 3.0 - 1.5), (float)(r.NextDouble() * 3.0 - 1.5));
+                    var gp = Ground(p2, 0.03f);
+                    float rad = 0.35f + (float)r.NextDouble() * 0.45f;
+                    lp.Lathe(0, Matrix4x4.TRS(gp, Quaternion.Euler(0f, (float)r.NextDouble() * 360f, 0f), new Vector3(1.25f, 1f, 0.85f)),
+                        new[] { -0.06f, 0.06f }, new[] { rad, rad * 0.88f }, 6, r, 0.15f);
+                }
             }
-            for (float x = 6f; x < 90f; x += dx)
-            for (int j = 0; j < across; j++)
-            {
-                float t0 = -1f + 2f * j / across, t1 = -1f + 2f * (j + 1) / across;
-                var a = P(x, t0); var b = P(x + dx, t0); var c = P(x + dx, t1); var d = P(x, t1);
-                lp.Tri(0, a, b, c, Vector3.up);
-                lp.Tri(0, a, c, d, Vector3.up);
-            }
-            var mesh = Register(lp.ToMesh("Z2_Lava"));
-            var dual = DualObject("Lava", root, Vector3.zero, Quaternion.identity, mesh, new[] { mLavaLie }, mesh, new[] { mLavaTrue });
-            foreach (var mr in dual.GetComponentsInChildren<MeshRenderer>(true)) mr.shadowCastingMode = ShadowCastingMode.Off;
-
-            // Свет лавы вдоль русла (под мостом — нет: там скала)
-            for (float x = 12f; x < 86f; x += 9f)
-            {
-                if (Mathf.Abs(x - 44f) < 7f) continue;
-                var l = Z.PointLight(root, "LavaLight", new Vector3(x, LavaY + 2.5f, FissureZ(x)), new Color(1f, 0.4f, 0.15f), 30f, 45f);
-                l.shadows = LightShadows.None;
-                var fl = l.gameObject.AddComponent<TorchFlicker>();
-                SetFloat(fl, "baseIntensity", 45f);
-                SetFloat(fl, "flickerAmount", 5f);
-                warmLights.Add(l);
-            }
-            var key = Z.PointLight(root, "LavaKey", new Vector3(36f, 16f, 42f), new Color(1f, 0.3f, 0.12f), 90f, 420f);
-            ShadowLight(key);
-
-            // Искры и жар над лавой
-            for (float x0 = 10f; x0 < 84f; x0 += 24f)
-            {
-                var e = new GameObject("Embers");
-                e.transform.SetParent(root, false);
-                e.transform.position = new Vector3(x0 + 12f, LavaY + 0.5f, FissureZ(x0 + 12f));
-                var ps = Z.Particles(e, pEmbers, 28f, 3f, 6f, 0.4f, 1.3f, 0.03f, 0.07f,
-                    new Color(1f, 0.7f, 0.3f), new Color(1f, 0.35f, 0.08f), -0.06f, 140, Z.FadeCurve(), 0.6f);
-                Z.ShapeBox(ps, new Vector3(24f, 0.5f, 6f));
-            }
-            return key;
+            var go = Z.MeshObject("CobblePath", world, Register(lp.ToMesh("Z2_CobblePath")), new[] { mRock }, false);
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
         }
 
         // ---------------------------------------------------------------- хижины огров
@@ -983,10 +906,14 @@ namespace FalseParadise.EditorTools
                 lp.Box(1, Matrix4x4.identity, new Vector3(0f, sz < 0 ? 5.1f : 4.5f, sz * 3.5f), new Vector3(8.6f, 0.35f, 0.4f));
             // Односкатная крыша
             lp.Box(2, Matrix4x4.TRS(new Vector3(0f, 5.1f, 0f), Quaternion.Euler(-9f, 0f, 0f), Vector3.one), Vector3.zero, new Vector3(9.6f, 0.2f, 8.6f));
-            // Горн из камня с огнём, кирпичная труба
-            lp.Box(0, Matrix4x4.identity, new Vector3(-2.2f, 0.6f, -2.2f), new Vector3(2.8f, 1.2f, 2.4f));
-            lp.Box(4, Matrix4x4.identity, new Vector3(-2.2f, 1.22f, -2.2f), new Vector3(1.8f, 0.06f, 1.5f));
-            lp.Box(0, Matrix4x4.identity, new Vector3(-2.2f, 4f, -3.1f), new Vector3(1.4f, 5.6f, 0.9f));
+            // Арочный каменный горн с пылающим огнём внутри и кирпичная труба (как на концепте)
+            lp.Box(0, Matrix4x4.identity, new Vector3(-2.2f, 0.6f, -2.2f), new Vector3(3.0f, 1.2f, 2.5f));
+            lp.Box(4, Matrix4x4.identity, new Vector3(-2.2f, 1.22f, -2.2f), new Vector3(1.8f, 0.08f, 1.5f));
+            // Каменный свод-арка печи над огнём
+            lp.Box(0, Matrix4x4.identity, new Vector3(-3.35f, 1.95f, -2.2f), new Vector3(0.65f, 1.5f, 2.2f));
+            lp.Box(0, Matrix4x4.identity, new Vector3(-1.05f, 1.95f, -2.2f), new Vector3(0.65f, 1.5f, 2.2f));
+            lp.Box(0, Matrix4x4.identity, new Vector3(-2.2f, 2.85f, -2.2f), new Vector3(3.0f, 0.55f, 2.3f));
+            lp.Box(0, Matrix4x4.identity, new Vector3(-2.2f, 4.4f, -2.9f), new Vector3(1.5f, 5.2f, 1.1f));
             // Наковальня на пне
             lp.Lathe(1, Matrix4x4.TRS(new Vector3(0.8f, 0f, 0.2f), Quaternion.identity, Vector3.one), new[] { 0f, 0.75f }, new[] { 0.55f, 0.5f }, 8, null, 0f, false);
             lp.Box(3, Matrix4x4.identity, new Vector3(0.8f, 0.95f, 0.2f), new Vector3(1.1f, 0.4f, 0.45f));
@@ -1048,6 +975,8 @@ namespace FalseParadise.EditorTools
             root.SetParent(world, false);
             Garden(root, GardenPos, 10f, 8f, 0);
             Garden(root, Garden2Pos, 7f, 5f, 1);
+            // Грядка с тыквами и капустой вдоль левой стороны дороги при входе в деревню
+            Garden(root, new Vector2(11.5f, 7.5f), 8.5f, 4.2f, 2);
         }
 
         /// <summary>Иллюзия: голая земля, кости, колючие кусты, частокол. Правда: грядки с капустой и тыквами, ограда.</summary>
@@ -1904,15 +1833,14 @@ namespace FalseParadise.EditorTools
             so.FindProperty("illusionAmbient").colorValue = lieAmbient;
             so.FindProperty("illusionFog").colorValue = lieFog;
             so.FindProperty("illusionTorch").colorValue = new Color(1f, 0.3f, 0.15f);
-            so.FindProperty("truthAmbient").colorValue = new Color(0.36f, 0.29f, 0.24f);
-            so.FindProperty("truthFog").colorValue = new Color(0.2f, 0.13f, 0.08f);
-            so.FindProperty("truthTorch").colorValue = new Color(1f, 0.72f, 0.42f);
-            // «Солнце» зоны — главный свет лавы
+            so.FindProperty("truthAmbient").colorValue = new Color(0.36f, 0.32f, 0.46f);
+            so.FindProperty("truthFog").colorValue = new Color(0.62f, 0.44f, 0.36f);
+            so.FindProperty("truthTorch").colorValue = new Color(1f, 0.74f, 0.44f);
             so.FindProperty("sun").objectReferenceValue = sun;
-            so.FindProperty("illusionSun").colorValue = new Color(1f, 0.26f, 0.1f);
-            so.FindProperty("truthSun").colorValue = new Color(1f, 0.64f, 0.34f);
-            so.FindProperty("illusionSunIntensity").floatValue = sun != null ? sun.intensity : 1f;
-            so.FindProperty("truthSunIntensity").floatValue = sun != null ? sun.intensity * 1.15f : 1f;
+            so.FindProperty("illusionSun").colorValue = new Color(1f, 0.42f, 0.3f);
+            so.FindProperty("truthSun").colorValue = new Color(1f, 0.76f, 0.48f);
+            so.FindProperty("illusionSunIntensity").floatValue = 2.4f;
+            so.FindProperty("truthSunIntensity").floatValue = 3.1f;
             var list = so.FindProperty("torches");
             list.arraySize = warmLights.Count;
             for (int i = 0; i < warmLights.Count; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = warmLights[i];
