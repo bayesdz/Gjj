@@ -257,6 +257,7 @@ namespace FalseParadise.EditorTools
         static Material mLeaf, mLeafDark, mBark, mGrass, mCabbage, mPumpkin, mFlower, mThorn, mSoil, mGold;
         static Material mOgreSkin, mOgreSkinTrue, mOgreEyes, mOgreEyesTrue, mHide, mTunic, mApron;
         static Material mSkin, mSleeve, mSteel, mSkyLie, mSkyTrue, gSunLie, gSunTrue, gStair, gRiftLie, gRiftTrue, gDaylight;
+        static Material mMushStalk, mMushCap, mMushGill;
         static Material pFire, pSmoke, pEmbers, pDust, pHaze, pGold;
 
         [MenuItem("False Paradise/Build Zone 2 (Ogre Village)")]
@@ -402,6 +403,11 @@ namespace FalseParadise.EditorTools
             gSunTrue = Glow("Z2_SunTruth", Color.white, 1.4f);
             gStair = Glow("Z2_StairBeam", new Color(1f, 0.85f, 0.55f), 0.5f);
             gDaylight = Glow("Z2_Daylight", new Color(0.9f, 0.95f, 1f), 3f);
+            mMushStalk = Lit("Z2_MushStalk", new Color(0.74f, 0.68f, 0.6f), 0f, 0.25f);
+            TextureKit.Apply(mMushStalk, rock, 2.5f, 0.6f);
+            mMushCap = Lit("Z2_MushCap", new Color(0.46f, 0.28f, 0.3f), 0f, 0.35f);
+            TextureKit.Apply(mMushCap, rock, 1.5f, 0.8f);
+            mMushGill = Lit("Z2_MushGill", new Color(0.7f, 0.42f, 0.26f), 0.22f, 0.2f);
             gRiftLie = Glow("Z2_RiftBeamLie", new Color(0.95f, 0.24f, 0.10f), 0.28f);
             gRiftTrue = Glow("Z2_RiftBeamTrue", new Color(1f, 0.72f, 0.38f), 0.32f);
 
