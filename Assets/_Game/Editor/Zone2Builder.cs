@@ -1029,6 +1029,9 @@ namespace FalseParadise.EditorTools
                     Register(tru.ToMesh($"Z2_HutTrue_{i}")), new[] { mWood, mClothWhite, mClothOchre, mClothBlue, mFlower, mLeaf });
                 dual.transform.localPosition = Vector3.zero;
                 dual.transform.localRotation = Quaternion.identity;
+                // Колья с черепами (иллюзия) / горшки (правда) стоят на одних местах — твёрдые в обоих обликах
+                for (int s2 = -1; s2 <= 1; s2 += 2)
+                    PoleCollider(dual, new Vector3(s2 * 2.1f, 0f, HutR + 1.3f), 0.45f, 3.1f);
             }
         }
 
@@ -1335,9 +1338,11 @@ namespace FalseParadise.EditorTools
                 var p = Vector3.Lerp(a0, b0, t) + Vector3.down * Mathf.Sin(t * Mathf.PI) * 0.9f;
                 tru.Lathe(1 + k % 3, Matrix4x4.TRS(p, Quaternion.Euler(180f, 0f, 0f), new Vector3(1f, 1f, 0.15f)), new[] { 0f, 0.5f }, new[] { 0.22f, 0f }, 3);
             }
-            DualObject("EntryBanners", root, Ground(new Vector2(0f, 2f)), Quaternion.identity,
+            var entry = DualObject("EntryBanners", root, Ground(new Vector2(0f, 2f)), Quaternion.identity,
                 Register(lie.ToMesh("Z2_EntryLie")), new[] { mWoodDark, mClothRed, mBone },
                 Register(tru.ToMesh("Z2_EntryTrue")), new[] { mWood, mClothOchre, mClothGreen, mClothBlue });
+            foreach (var bp in new[] { new Vector2(0f, 7f), new Vector2(0f, -3f) })
+                PoleCollider(entry, Ground(bp) - Ground(new Vector2(0f, 2f)), 0.25f, 5.6f);
         }
 
         static Mesh lanternMesh;
@@ -2166,6 +2171,15 @@ namespace FalseParadise.EditorTools
             AssetDatabase.CreateAsset(generated[0], MeshPath);
             for (int i = 1; i < generated.Count; i++) AssetDatabase.AddObjectToAsset(generated[i], generated[0]);
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>Невидимый столб-коллайдер на корне двойного объекта (работает и в иллюзии, и в правде).</summary>
+        static void PoleCollider(GameObject owner, Vector3 localBase, float radius, float height)
+        {
+            var cc = owner.AddComponent<CapsuleCollider>();
+            cc.center = localBase + Vector3.up * height * 0.5f;
+            cc.radius = radius;
+            cc.height = height;
         }
 
         static GameObject DualObject(string name, Transform parent, Vector3 pos, Quaternion rot, Mesh lie, Material[] lieMats, Mesh truth, Material[] trueMats)
