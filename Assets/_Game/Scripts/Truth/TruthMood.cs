@@ -22,6 +22,23 @@ namespace FalseParadise
         [SerializeField] float fadeTime = 0.35f;
         [SerializeField] List<Light> torches = new List<Light>();
 
+        [Header("Необязательно: солнце, туман и лучи (большие пещеры)")]
+        [SerializeField] Light sun;
+        [SerializeField] Color illusionSun = new Color(1f, 0.32f, 0.18f);
+        [SerializeField] float illusionSunIntensity = 1.6f;
+        [SerializeField] Color truthSun = new Color(1f, 0.78f, 0.45f);
+        [SerializeField] float truthSunIntensity = 2.6f;
+        [SerializeField] bool driveFogDensity;
+        [SerializeField] float illusionFogDensity = 0.02f;
+        [SerializeField] float truthFogDensity = 0.012f;
+        [Tooltip("Рендеры световых лучей: их цвет (_BaseColor) меняется вместе с солнцем")]
+        [SerializeField] List<Renderer> beams = new List<Renderer>();
+        [SerializeField] Color illusionBeam = new Color(1f, 0.25f, 0.12f, 0.10f);
+        [SerializeField] Color truthBeam = new Color(1f, 0.72f, 0.38f, 0.14f);
+
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        MaterialPropertyBlock block;
+
         float t;      // 0 = иллюзия, 1 = правда
         float target;
 
@@ -51,6 +68,19 @@ namespace FalseParadise
             foreach (var l in torches) if (l != null) l.color = torch;
             var cam = Camera.main;
             if (cam != null) cam.backgroundColor = RenderSettings.fogColor;
+
+            if (sun != null)
+            {
+                sun.color = Color.Lerp(illusionSun, truthSun, t);
+                sun.intensity = Mathf.Lerp(illusionSunIntensity, truthSunIntensity, t);
+            }
+            if (driveFogDensity) RenderSettings.fogDensity = Mathf.Lerp(illusionFogDensity, truthFogDensity, t);
+            if (beams.Count > 0)
+            {
+                if (block == null) block = new MaterialPropertyBlock();
+                block.SetColor(BaseColorId, Color.Lerp(illusionBeam, truthBeam, t));
+                foreach (var r in beams) if (r != null) r.SetPropertyBlock(block);
+            }
         }
     }
 }

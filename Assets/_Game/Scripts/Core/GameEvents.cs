@@ -13,7 +13,8 @@ namespace FalseParadise
         public static event Action<string> EnemyKilled;      // enemyId
         public static event Action<string> ItemInspected;    // itemId
         public static event Action<bool> EyeToggled;         // true = Око включено
-        public static event Action<string> NpcTalked;        // npcId
+        public static event Action<string> NpcTalked;        // npcId (вызывает ИИ-модуль после первого ответа)
+        public static event Action<string> NpcDialogueRequested; // npcId: игрок нажал E у NPC — ИИ-модуль открывает окно диалога
         public static event Action<string> GlasDisobeyed;    // momentId
         public static event Action<string> NarrationRequest; // ключ реплики, например "floor1.goblin_first_seen"
         public static event Action ParadiseFallStarted;      // начался глитч рая
@@ -24,6 +25,8 @@ namespace FalseParadise
         public static void RaiseItemInspected(string itemId) { Log("ItemInspected", itemId); ItemInspected?.Invoke(itemId); }
         public static void RaiseEyeToggled(bool active) { Log("EyeToggled", active.ToString()); EyeToggled?.Invoke(active); }
         public static void RaiseNpcTalked(string npcId) { Log("NpcTalked", npcId); NpcTalked?.Invoke(npcId); }
+        public static bool HasDialogueHandler => NpcDialogueRequested != null;
+        public static void RaiseNpcDialogueRequested(string npcId) { Log("NpcDialogueRequested", npcId); NpcDialogueRequested?.Invoke(npcId); }
         public static void RaiseGlasDisobeyed(string momentId) { Log("GlasDisobeyed", momentId); GlasDisobeyed?.Invoke(momentId); }
         public static void RaiseNarrationRequest(string lineKey) { Log("NarrationRequest", lineKey); NarrationRequest?.Invoke(lineKey); }
         public static void RaiseParadiseFallStarted() { Log("ParadiseFallStarted", ""); ParadiseFallStarted?.Invoke(); }
@@ -47,6 +50,7 @@ namespace FalseParadise
             ItemInspected = null;
             EyeToggled = null;
             NpcTalked = null;
+            NpcDialogueRequested = null;
             GlasDisobeyed = null;
             NarrationRequest = null;
             ParadiseFallStarted = null;

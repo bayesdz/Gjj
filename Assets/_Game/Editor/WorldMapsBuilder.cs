@@ -276,10 +276,11 @@ namespace FalseParadise.EditorTools
         // ЗОНА 2 — ДЕРЕВНЯ И КРЕПОСТЬ ОГРОВ + ЛЕСТНИЦА К СВЕТУ
         // =========================================================================
 
-        [MenuItem("False Paradise/Build Zone 3 - Ogre Village & Fortress")]
-        public static void MenuZone3() => BuildZone3OgreVillage(askSave: true);
+        // Меню зоны 3 теперь в Zone3CavernBuilder (пещера огров v2).
+        public static void BuildZone3OgreVillage(bool askSave = true) => Zone3CavernBuilder.Build(askSave);
 
-        public static void BuildZone3OgreVillage(bool askSave = true)
+        /// <summary>Старая версия зоны 3 (открытая долина). Оставлена для сравнения, в меню не используется.</summary>
+        public static void BuildZone3OgreVillageLegacy(bool askSave = true)
         {
             if (askSave && !Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             EnsureFolder(SceneDir);
