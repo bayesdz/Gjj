@@ -398,8 +398,8 @@ namespace FalseParadise.EditorTools
             mSteel = Lit("Z2_Steel", new Color(0.42f, 0.44f, 0.48f), 0f, 0.45f, 0.7f);
 
             // Небо в проломе: в иллюзии — кровавый закат, через Око — золотой
-            mSkyLie = SkyMat("Z2_SkyIllusion", new Color(0.95f, 0.3f, 0.18f), 1.25f);
-            mSkyTrue = SkyMat("Z2_SkyTruth", new Color(1f, 0.62f, 0.36f), 1.55f);
+            mSkyLie = SkyMat("Z2_SkyIllusion", new Color(0.95f, 0.22f, 0.12f), 0.7f);
+            mSkyTrue = SkyMat("Z2_SkyTruth", new Color(1f, 0.55f, 0.28f), 0.95f);
             gSunLie = Glow("Z2_SunIllusion", Color.white, 1.2f);
             gSunTrue = Glow("Z2_SunTruth", Color.white, 1.4f);
             gStair = Glow("Z2_StairBeam", new Color(1f, 0.85f, 0.55f), 0.5f);
@@ -510,7 +510,7 @@ namespace FalseParadise.EditorTools
             m.SetFloat("_SunDisk", 2f);
             m.SetFloat("_SunSize", 0.07f);
             m.SetFloat("_SunSizeConvergence", 4f);
-            m.SetFloat("_AtmosphereThickness", 1.6f);
+            m.SetFloat("_AtmosphereThickness", 2.4f);
             m.SetColor("_SkyTint", tint);
             m.SetColor("_GroundColor", new Color(0.32f, 0.16f, 0.12f));
             m.SetFloat("_Exposure", exposure);
@@ -713,6 +713,118 @@ namespace FalseParadise.EditorTools
             return Mathf.Min(r1, r2) + (Noise(x, z, 0.12f, 3150f) - 0.5f) * 5.5f;
         }
 
+        /// <summary>Точка, где пролом заканчивается и начинается свод, по лучу из центра пролома.</summary>
+        static Vector2 RiftEdge(Vector2 c, float angle, float maxR)
+        {
+            var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            float r = 0f;
+            while (r < maxR && RiftSdf(c.x + dir.x * r, c.y + dir.y * r) < 0f) r += 0.5f;
+            return c + dir * r;
+        }
+
+        /// <summary>
+        /// Кромка пролома вместо бумажно-тонкого среза свода: снизу — нависающая губа, которая прячет рваный
+        /// край сетки; над ней — неровная скальная горловина, расширяющаяся к поверхности; по краю — корни,
+        /// мелкие сталактиты и глыбы на фоне неба.
+        /// </summary>
+        static void BuildRiftRim(Transform parent, string name, Vector2 c, float maxR, int seed)
+        {
+            var r = new System.Random(seed);
+            const int N = 56;
+            // кольца: смещение от края (+ наружу), высота над сводом
+            float[] off = { 6f, 1.2f, -1.6f, 0.6f, 3.4f, 7.5f, 12f };
+            float[] up = { -0.5f, -2.6f, -1.2f, 3.5f, 9f, 15f, 19f };
+            int R = off.Length;
+            var ring = new Vector3[R, N];
+            var centre3 = new Vector3[N];
+            for (int i = 0; i < N; i++)
+            {
+                float a = i / (float)N * Mathf.PI * 2f;
+                var e = RiftEdge(c, a, maxR);
+                var outward = (e - c).sqrMagnitude > 1e-4f ? (e - c).normalized : new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                float baseY = CavernCeilingH(e.x, e.y);
+                for (int k = 0; k < R; k++)
+                {
+                    float jitterR = (Noise(e.x * 3f + k, e.y * 3f, 0.9f, seed + k * 17) - 0.5f) * (k == 1 || k == 2 ? 1.6f : 2.8f);
+                    float jitterY = (Noise(e.x + k * 7f, e.y * 2f, 0.7f, seed + 300 + k) - 0.5f) * (k >= 3 ? 3.2f : 1.2f);
+                    var p2 = e + outward * (off[k] + jitterR);
+                    float y = k == 0 ? CavernCeilingH(p2.x, p2.y) - 0.6f : baseY + up[k] + jitterY;
+                    ring[k, i] = new Vector3(p2.x, y, p2.y);
+                }
+                centre3[i] = new Vector3(c.x, baseY + 4f, c.y);
+            }
+
+            var lp = new LowPolyMesh(2); // 0 — камень свода, 1 — тёмный камень горловины
+            for (int k = 0; k < R - 1; k++)
+                for (int i = 0; i < N; i++)
+                {
+                    int j = (i + 1) % N;
+                    var a0 = ring[k, i]; var a1 = ring[k, j]; var b0 = ring[k + 1, i]; var b1 = ring[k + 1, j];
+                    // Наружная нижняя часть губы смотрит вниз, горловина — внутрь, к оси пролома
+                    var axis = (centre3[i] + centre3[j]) * 0.5f;
+                    var mid = (a0 + a1 + b0 + b1) * 0.25f;
+                    var face = k == 0 ? Vector3.down : new Vector3(axis.x - mid.x, 0f, axis.z - mid.z).normalized + (k == 1 ? Vector3.down * 0.6f : Vector3.zero);
+                    int sub = k >= 3 ? 1 : 0;
+                    lp.Tri(sub, a0, a1, b1, face);
+                    lp.Tri(sub, a0, b1, b0, face);
+                }
+            // Верх горловины переходит в поверхность горы (видна на фоне неба как неровный горизонт)
+            for (int i = 0; i < N; i++)
+            {
+                int j = (i + 1) % N;
+                var t0 = ring[R - 1, i]; var t1 = ring[R - 1, j];
+                var o0 = t0 + new Vector3(t0.x - c.x, 0f, t0.z - c.y).normalized * 14f + Vector3.up * (1f + (float)r.NextDouble() * 2f);
+                var o1 = t1 + new Vector3(t1.x - c.x, 0f, t1.z - c.y).normalized * 14f + Vector3.up * (1f + (float)r.NextDouble() * 2f);
+                lp.Tri(1, t0, t1, o1, Vector3.up);
+                lp.Tri(1, t0, o1, o0, Vector3.up);
+            }
+            var go = Z.MeshObject(name, parent, Register(lp.ToMesh("Z2_" + name)), new[] { mCavernVault, mRockDark }, false);
+            go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.TwoSided;
+            GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+
+            // Мелкие сталактиты-зубья и свисающие корни по нижней губе
+            var fangs = new LowPolyMesh(2);
+            for (int i = 0; i < N; i++)
+            {
+                var lip = ring[2, i];
+                if (r.NextDouble() < 0.7)
+                {
+                    float len = 1.5f + (float)r.NextDouble() * 4.5f;
+                    float rad = 0.35f + (float)r.NextDouble() * 0.6f;
+                    var m = Matrix4x4.TRS(lip + Vector3.up * 0.4f, Quaternion.Euler(180f + (float)r.NextDouble() * 14f - 7f, (float)r.NextDouble() * 360f, 0f), Vector3.one);
+                    fangs.Lathe(0, m, new[] { 0f, len * 0.45f, len }, new[] { rad, rad * 0.45f, 0f }, 5, r, 0.2f);
+                }
+                if (r.NextDouble() < 0.55)
+                {
+                    // Корень: несколько звеньев, слегка изгибается
+                    var p = ring[1, i] + new Vector3((float)r.NextDouble() - 0.5f, 0f, (float)r.NextDouble() - 0.5f);
+                    int links = 3 + r.Next(0, 4);
+                    float bend = (float)r.NextDouble() * 18f - 9f;
+                    for (int l = 0; l < links; l++)
+                    {
+                        float seg = 1.1f + (float)r.NextDouble() * 0.6f;
+                        var rot = Quaternion.Euler(bend * l * 0.4f, (float)r.NextDouble() * 360f, bend * 0.3f);
+                        fangs.Box(1, Matrix4x4.TRS(p - Vector3.up * seg * 0.5f, rot, Vector3.one), Vector3.zero, new Vector3(0.12f, seg, 0.12f));
+                        p += rot * Vector3.down * seg;
+                    }
+                }
+            }
+            var fgo = Z.MeshObject(name + "_Fangs", parent, Register(fangs.ToMesh("Z2_" + name + "_Fangs")), new[] { mCavernVault, mLeafDark }, false);
+            GameObjectUtility.SetStaticEditorFlags(fgo, StaticEditorFlags.BatchingStatic);
+
+            // Глыбы на кромке горловины — рваный силуэт на фоне неба
+            var boulders = new LowPolyMesh(1);
+            for (int i = 0; i < N; i += 2)
+            {
+                var top = ring[R - 1, i];
+                float sz = 2f + (float)r.NextDouble() * 4f;
+                var m = Matrix4x4.TRS(top + Vector3.up * sz * 0.25f, Quaternion.Euler((float)r.NextDouble() * 30f, (float)r.NextDouble() * 360f, (float)r.NextDouble() * 30f), Vector3.one);
+                boulders.Lathe(0, m, new[] { 0f, sz * 0.5f, sz }, new[] { sz * 0.55f, sz * 0.45f, 0f }, 5, r, 0.3f);
+            }
+            var bgo = Z.MeshObject(name + "_Boulders", parent, Register(boulders.ToMesh("Z2_" + name + "_Boulders")), new[] { mRockDark }, false);
+            GameObjectUtility.SetStaticEditorFlags(bgo, StaticEditorFlags.BatchingStatic);
+        }
+
         static void BuildCavernVault(Transform world)
         {
             var root = new GameObject("CavernVault").transform;
@@ -748,6 +860,10 @@ namespace FalseParadise.EditorTools
             var vaultGo = Z.MeshObject("Vault", root, Register(lp.ToMesh("Z2_CavernVault")), new[] { mCavernVault, mRockDark }, false);
             vaultGo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.TwoSided;
             GameObjectUtility.SetStaticEditorFlags(vaultGo, StaticEditorFlags.BatchingStatic);
+
+            // Толстая скальная кромка пролома: нависающий край, горловина вверх к поверхности, корни, зубья
+            BuildRiftRim(root, "RiftRim_Main", RiftC, 42f, 2601);
+            BuildRiftRim(root, "RiftRim_Stairs", StairRiftC, 28f, 2602);
 
             // Гигантские свисающие сталактиты по своду и вокруг пролома
             var stal = new LowPolyMesh(1);
